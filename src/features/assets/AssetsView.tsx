@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import { ActivityDetail } from './ActivityDetail';
 import { AssetDetail } from './AssetDetail';
 import { DataTable, type Column } from './DataTable';
+import { describeUnlinked } from './describeUnlinked';
 import { activityName, assetName, timeSeriesName } from './filterItems';
 import { ItemLink } from './ItemLink';
 import { LoadingView } from './LoadingView';
@@ -55,6 +56,7 @@ export function AssetsView() {
   }
 
   const totals = vm.totals;
+  const unlinkedMessage = vm.unlinked ? describeUnlinked(vm.unlinked) : null;
   if (!totals || totals.assets + totals.timeSeries + totals.activities + totals.files === 0) {
     return (
       <Page>
@@ -84,12 +86,9 @@ export function AssetsView() {
         <StatTile label="Files" value={totals.files} />
       </ul>
 
-      {vm.unlinked && hasUnlinked(vm.unlinked) ? (
+      {unlinkedMessage ? (
         <Alert variant="info">
-          <AlertDescription>
-            Not linked to any asset: {vm.unlinked.timeSeries} time series, {vm.unlinked.activities} activities,{' '}
-            {vm.unlinked.files} files.
-          </AlertDescription>
+          <AlertDescription>{unlinkedMessage}</AlertDescription>
         </Alert>
       ) : null}
 
@@ -186,8 +185,6 @@ export function AssetsView() {
                   series={vm.series}
                   range={vm.range}
                   onRangeChange={vm.setRange}
-                  lastDatapointAt={vm.lastDatapointAt}
-                  suggestedRange={vm.suggestedRange}
                   onOpenAsset={vm.openAsset}
                   onOpenActivity={vm.openActivity}
                 />
@@ -318,6 +315,3 @@ function Page({ children }: { children: ReactNode }) {
   );
 }
 
-function hasUnlinked(unlinked: { timeSeries: number; activities: number; files: number }): boolean {
-  return unlinked.timeSeries + unlinked.activities + unlinked.files > 0;
-}

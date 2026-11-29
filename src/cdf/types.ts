@@ -67,7 +67,12 @@ export type SeriesPoint = { timestamp: number; value: number; label: string | nu
 /** `string` series hold text and cannot be drawn on an axis, so they carry no points. */
 export type SeriesKind = 'numeric' | 'state' | 'string';
 
-export type SeriesData = { kind: SeriesKind; points: SeriesPoint[] };
+export type SeriesData = {
+  kind: SeriesKind;
+  points: SeriesPoint[];
+  /** Where the plotted window ends: the time of the latest datapoint. Null when there is nothing to plot. */
+  windowEnd: number | null;
+};
 
 /** The most recent datapoint of a time series. */
 export type LatestValue = { timestamp: number; value: number | string };

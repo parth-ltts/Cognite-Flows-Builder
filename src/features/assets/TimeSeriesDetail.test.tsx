@@ -111,12 +111,12 @@ describe(TimeSeriesDetail.name, () => {
       // Act
       renderDetail(
         { timeSeries: makeTimeSeries('ts1', { name: 'Pressure', sourceUnit: 'bar' }) },
-        { series: { status: 'success', data: { kind: 'numeric', points: points() }, isRefreshing: false, refetch: vi.fn() } }
+        { series: { status: 'success', data: { kind: 'numeric', points: points(), windowEnd: Date.UTC(2024, 0, 2, 3) }, isRefreshing: false, refetch: vi.fn() } }
       );
 
       // Assert
       const trend = screen.getByRole('region', { name: 'Trend' });
-      expect(within(trend).getByRole('img', { name: /^Pressure over the last 24 hours/ })).toBeInTheDocument();
+      expect(within(trend).getByRole('img', { name: /^Pressure over 24 hours up to 2024-01-02 03:00 UTC/ })).toBeInTheDocument();
       expect(within(trend).getByText('Last').nextElementSibling).toHaveTextContent('2 bar');
       const detail = screen.getByRole('region', { name: 'Details for Pressure' });
       const order = [...detail.querySelectorAll('h2, h3')].map((heading) => heading.textContent);
@@ -136,7 +136,7 @@ describe(TimeSeriesDetail.name, () => {
       const onRangeChange = vi.fn<(range: RangePreset) => void>();
       renderDetail(
         {},
-        { series: { status: 'success', data: { kind: 'numeric', points: points() }, isRefreshing: false, refetch: vi.fn() }, onRangeChange }
+        { series: { status: 'success', data: { kind: 'numeric', points: points(), windowEnd: Date.UTC(2024, 0, 2, 3) }, isRefreshing: false, refetch: vi.fn() }, onRangeChange }
       );
 
       // Act
@@ -178,8 +178,6 @@ function renderDetail(overrides: Partial<LinkedTimeSeries> = {}, extra: ExtraPro
       series={extra.series ?? { status: 'idle', data: undefined, isRefreshing: false, refetch: () => undefined }}
       range={extra.range ?? '24h'}
       onRangeChange={extra.onRangeChange ?? (() => undefined)}
-      lastDatapointAt={null}
-      suggestedRange={null}
       onOpenAsset={extra.onOpenAsset ?? (() => undefined)}
       onOpenActivity={extra.onOpenActivity ?? (() => undefined)}
     />

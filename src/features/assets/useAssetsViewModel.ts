@@ -9,7 +9,7 @@ import {
   sortTimeSeriesByName,
 } from './filterItems';
 
-import { suggestRange, type RangePreset } from '@/cdf/chartRange';
+import type { RangePreset } from '@/cdf/chartRange';
 import type { LinkedActivity, LinkedAsset, LinkedDataset, LinkedTimeSeries } from '@/cdf/linkDataset';
 import type { SeriesRequest } from '@/cdf/SeriesService';
 import type { InstanceRef, LatestValue } from '@/cdf/types';
@@ -22,14 +22,11 @@ import { useAssetsState } from '@/state/assetsStateContext';
 
 /** Injected so tests can control debouncing without real time. */
 export type Timers = {
-  /** Current time in epoch milliseconds. */
-  now: () => number;
   setTimeout: (callback: () => void, ms: number) => unknown;
   clearTimeout: (handle: unknown) => void;
 };
 
 const defaultTimers: Timers = {
-  now: () => Date.now(),
   setTimeout: (callback, ms) => window.setTimeout(callback, ms),
   clearTimeout: (handle) => {
     if (typeof handle === 'number') window.clearTimeout(handle);
@@ -75,10 +72,6 @@ export type AssetsViewModel = {
   range: RangePreset;
   /** Plotted points of the selected time series in the time series view. */
   series: SeriesStorage;
-  /** When the selected time series last received a datapoint (time series view only). */
-  lastDatapointAt: number | null;
-  /** When the chart is empty: the shortest range that reaches the latest datapoint, if any. */
-  suggestedRange: RangePreset | null;
   setView: (view: BrowseView) => void;
   setRange: (range: RangePreset) => void;
   setSearch: (search: string) => void;
@@ -204,14 +197,6 @@ export function useAssetsViewModel(): AssetsViewModel {
   }, [view, selectedTimeSeries, state.range]);
   const series = useSeriesStorage(seriesRequest);
 
-  // An empty chart is usually a stale series: say when it last had data and offer a range that shows it.
-  const lastDatapointAt =
-    view === 'timeSeries' && selectedTimeSeries ? (latest.values.get(selectedTimeSeries.timeSeries.key)?.timestamp ?? null) : null;
-  const isEmptyChart =
-    series.status === 'success' && series.data !== undefined && series.data.kind !== 'string' && series.data.points.length === 0;
-  const suggested = isEmptyChart && lastDatapointAt !== null ? suggestRange(lastDatapointAt, timers.now()) : null;
-  const suggestedRange = suggested !== state.range ? suggested : null;
-
   const setView = useCallback((next: BrowseView) => update({ view: next, search: '' }), [update]);
   const setRange = useCallback((range: RangePreset) => update({ range }), [update]);
   const setSearch = useCallback((next: string) => update({ search: next }), [update]);
@@ -250,8 +235,6 @@ export function useAssetsViewModel(): AssetsViewModel {
     latestStatus: latest.status,
     range: state.range,
     series,
-    lastDatapointAt,
-    suggestedRange,
     setView,
     setRange,
     setSearch,

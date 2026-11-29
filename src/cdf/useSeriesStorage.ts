@@ -9,14 +9,12 @@ export type SeriesSource = {
   service: SeriesService;
   /** Distinguishes cached series of different CDF projects. */
   scope: string;
-  /** Injected clock: the window of a range ends "now". */
-  now: () => number;
 };
 
 function useSeriesSource(): SeriesSource {
   const client = useCogniteSdk();
   return useMemo(
-    () => ({ service: createSeriesService(client.timeseries.data), scope: client.project, now: () => Date.now() }),
+    () => ({ service: createSeriesService(client.timeseries.data), scope: client.project }),
     [client]
   );
 }
@@ -42,14 +40,14 @@ const SERIES_KEY_INDEX = 2;
 
 export function useSeriesStorage(request: Omit<SeriesRequest, 'now'> | null): SeriesStorage {
   const { useSeriesSource } = useContext(SeriesStorageContext);
-  const { service, scope, now } = useSeriesSource();
+  const { service, scope } = useSeriesSource();
   const seriesKey = request ? refKey(request.ref) : null;
 
   const query = useQuery({
     queryKey: ['cdf-series', scope, seriesKey, request?.range, request?.valueType, request?.isStep],
     queryFn: () => {
       if (!request) throw new Error('No time series selected');
-      return service.retrieveSeries({ ...request, now: now() });
+      return service.retrieveSeries(request);
     },
     enabled: request !== null,
     staleTime: SERIES_STALE_TIME_MS,

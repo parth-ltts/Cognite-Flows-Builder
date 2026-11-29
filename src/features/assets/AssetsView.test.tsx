@@ -94,7 +94,7 @@ describe(AssetsView.name, () => {
       // Assert
       const tiles = within(screen.getByRole('list', { name: 'Totals' })).getAllByRole('listitem');
       expect(tiles.map((tile) => tile.textContent)).toEqual(['Assets2', 'Time series3', 'Activities2', 'Files1']);
-      expect(screen.getByText(/Not linked to any asset: 1 time series, 1 activities, 0 files/)).toBeInTheDocument();
+      expect(screen.getByText(/^Not linked to any asset: 1 time series and 1 activity.$/)).toBeInTheDocument();
     });
 
     it('hides the unlinked note when everything is linked', () => {
@@ -217,7 +217,7 @@ describe(AssetsView.name, () => {
       // Arrange
       seriesStorage = {
         status: 'success',
-        data: { kind: 'numeric', points: [1, 2, 3].map((value, index) => ({ timestamp: Date.UTC(2024, 0, 2, index), value, label: null })) },
+        data: { kind: 'numeric', points: [1, 2, 3].map((value, index) => ({ timestamp: Date.UTC(2024, 0, 2, index), value, label: null })), windowEnd: Date.UTC(2024, 0, 2, 3) },
         isRefreshing: false,
         refetch: vi.fn(),
       };
@@ -229,7 +229,7 @@ describe(AssetsView.name, () => {
 
       // Assert
       const trend = within(screen.getByRole('region', { name: 'Trend' }));
-      expect(trend.getByRole('img', { name: /^Pressure over the last 24 hours/ })).toBeInTheDocument();
+      expect(trend.getByRole('img', { name: /^Pressure over 24 hours up to 2024-01-02 03:00 UTC/ })).toBeInTheDocument();
     });
 
     it('requests the series again when another range is picked', async () => {
@@ -389,7 +389,7 @@ describe(AssetsView.name, () => {
       },
       useAssetsState,
       useHostConnection: () => ({ api: null }),
-      timers: { now: () => Date.now(), setTimeout: () => 0, clearTimeout: () => undefined },
+      timers: { setTimeout: () => 0, clearTimeout: () => undefined },
     };
     return render(
       <AssetsStateProvider>

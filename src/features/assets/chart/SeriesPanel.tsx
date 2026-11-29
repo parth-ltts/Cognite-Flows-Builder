@@ -1,12 +1,7 @@
 import { Alert, AlertDescription } from '@cognite/aura/components/alert';
 import { Button } from '@cognite/aura/components/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@cognite/aura/components/collapsible';
-import {
-  EmptyState,
-  EmptyStateActions,
-  EmptyStateDescription,
-  EmptyStateTitle,
-} from '@cognite/aura/components/empty-state';
+import { EmptyState, EmptyStateDescription, EmptyStateTitle } from '@cognite/aura/components/empty-state';
 import {
   SegmentedControl,
   SegmentedControlButton,
@@ -33,10 +28,6 @@ type SeriesPanelProps = {
   series: SeriesStorage;
   range: RangePreset;
   onRangeChange: (range: RangePreset) => void;
-  /** When the series last had a datapoint, if known: explains an empty range. */
-  lastDatapointAt: number | null;
-  /** The shortest range that reaches that datapoint, if there is one. */
-  suggestedRange: RangePreset | null;
 };
 
 /** Trend of the selected time series: range control above, then the chart, key figures and table. */
@@ -48,17 +39,17 @@ export function SeriesPanel({
   series,
   range,
   onRangeChange,
-  lastDatapointAt,
-  suggestedRange,
 }: SeriesPanelProps) {
   if (series.status === 'idle') return null;
 
   const preset = getPreset(range);
   const data = series.data;
+  // The window ends at the series' latest datapoint, so say where, rather than claiming "the last 24 hours".
+  const windowDescription = data?.windowEnd != null ? `${preset.span} up to ${formatTimestamp(data.windowEnd)}` : preset.description;
   const plotted = data && data.points.length > 0 ? data : null;
   const summary = plotted ? summarize(plotted.points) : null;
   const caption = plotted
-    ? describeSeries({ name, unit, kind: plotted.kind, summary, rangeDescription: preset.description })
+    ? describeSeries({ name, unit, kind: plotted.kind, summary, rangeDescription: windowDescription })
     : valueType === 'string'
       ? 'Text time series are not plotted.'
       : 'Datapoints of this time series over time.';
@@ -112,11 +103,8 @@ export function SeriesPanel({
             valueType={valueType}
             isStep={isStep}
             range={range}
-            rangeDescription={preset.description}
+            rangeDescription={windowDescription}
             isRefreshing={series.isRefreshing}
-            lastDatapointAt={lastDatapointAt}
-            suggestedRange={suggestedRange}
-            onRangeChange={onRangeChange}
           />
         ) : null}
       </div>
@@ -135,9 +123,6 @@ type BodyProps = {
   range: RangePreset;
   rangeDescription: string;
   isRefreshing: boolean;
-  lastDatapointAt: number | null;
-  suggestedRange: RangePreset | null;
-  onRangeChange: (range: RangePreset) => void;
 };
 
 function Body({
@@ -150,9 +135,6 @@ function Body({
   range,
   rangeDescription,
   isRefreshing,
-  lastDatapointAt,
-  suggestedRange,
-  onRangeChange,
 }: BodyProps) {
   if (data.kind === 'string') {
     return (
@@ -167,14 +149,7 @@ function Body({
     return (
       <EmptyState type="no-results">
         <EmptyStateTitle>No datapoints</EmptyStateTitle>
-        <EmptyStateDescription>{emptyAdvice(rangeDescription, lastDatapointAt, suggestedRange)}</EmptyStateDescription>
-        {suggestedRange ? (
-          <EmptyStateActions>
-            <Button variant="outline" size="sm" onClick={() => onRangeChange(suggestedRange)}>
-              {`Show ${getPreset(suggestedRange).description}`}
-            </Button>
-          </EmptyStateActions>
-        ) : null}
+        <EmptyStateDescription>{emptyAdvice(rangeDescription, data.windowEnd)}</EmptyStateDescription>
       </EmptyState>
     );
   }
@@ -213,12 +188,10 @@ function Body({
   );
 }
 
-/** Why the range is empty and what to do about it, using when the series last had data if known. */
-function emptyAdvice(rangeDescription: string, lastDatapointAt: number | null, suggestedRange: RangePreset | null): string {
-  const base = `There are no datapoints in ${rangeDescription}.`;
-  if (lastDatapointAt === null) return `${base} Try a longer range.`;
-  const last = `The latest datapoint is from ${formatTimestamp(lastDatapointAt)}`;
-  return suggestedRange ? `${base} ${last}.` : `${base} ${last}, which is older than the longest range.`;
+/** Why there is nothing to plot: either the series never had data, or this window happens to be empty. */
+function emptyAdvice(rangeDescription: string, windowEnd: number | null): string {
+  if (windowEnd === null) return 'This time series has no datapoints.';
+  return `There are no datapoints in the ${rangeDescription}. Try a longer range.`;
 }
 
 function KeyFigures({ data, unit }: { data: SeriesData; unit: string | null }) {

@@ -34,6 +34,7 @@ describe('App', () => {
       Promise.resolve({
         kind: 'numeric',
         points: [1, 3, 2].map((value, index) => ({ timestamp: Date.UTC(2024, 5, 15, index), value, label: null })),
+        windowEnd: Date.UTC(2024, 5, 15, 2),
       })
     );
     loadDataset = vi.fn<CdfDataService['loadDataset']>(() => Promise.resolve(makeDataset()));
@@ -68,7 +69,7 @@ describe('App', () => {
     renderApp();
 
     // Assert
-    expect(await screen.findByText(/Not linked to any asset: 1 time series, 0 activities, 0 files/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Not linked to any asset: 1 time series.$/)).toBeInTheDocument();
   });
 
   it('shows the time series, activities and files of the selected asset, with the latest value', async () => {
@@ -145,13 +146,12 @@ describe('App', () => {
 
     // Assert
     const trend = within(await screen.findByRole('region', { name: 'Trend' }));
-    expect(await trend.findByRole('img', { name: /^Pressure over the last 24 hours: 3 points/ })).toBeInTheDocument();
+    expect(await trend.findByRole('img', { name: /^Pressure over 24 hours up to 2024-06-15 02:00 UTC: 3 points/ })).toBeInTheDocument();
     expect(retrieveSeries).toHaveBeenCalledWith({
       ref: ref('ts1'),
       valueType: 'numeric',
       isStep: false,
       range: '24h',
-      now: Date.UTC(2024, 5, 15, 12),
     });
 
     await user.click(trend.getByRole('tab', { name: '7d' }));
@@ -273,7 +273,7 @@ describe('App', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     const dataSource = { service: { loadDataset }, scope: 'test-project' };
     const latestSource = { service: { retrieveLatest }, scope: 'test-project' };
-    const seriesSource = { service: { retrieveSeries }, scope: 'test-project', now: () => Date.UTC(2024, 5, 15, 12) };
+    const seriesSource = { service: { retrieveSeries }, scope: 'test-project' };
 
     return render(
       <QueryClientProvider client={queryClient}>

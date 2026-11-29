@@ -12,8 +12,6 @@ import { ref } from '@/__mocks__/cdfNodes';
 
 type Request = Omit<SeriesRequest, 'now'>;
 
-const NOW = Date.UTC(2024, 5, 15, 12, 0);
-
 describe(useSeriesStorage.name, () => {
   let retrieveSeries: ReturnType<typeof vi.fn<SeriesService['retrieveSeries']>>;
   let scope: string;
@@ -26,7 +24,7 @@ describe(useSeriesStorage.name, () => {
     scope = 'project-a';
     // main.tsx caches for minutes; an infinite stale time keeps these tests independent of the clock.
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-    wrapper = makeWrapper(queryClient, () => ({ service: { retrieveSeries }, scope, now: () => NOW }));
+    wrapper = makeWrapper(queryClient, () => ({ service: { retrieveSeries }, scope }));
   });
 
   it('stays idle and makes no request when no time series is selected', () => {
@@ -39,7 +37,7 @@ describe(useSeriesStorage.name, () => {
     expect(retrieveSeries).not.toHaveBeenCalled();
   });
 
-  it('loads the series for the request and passes the current time', async () => {
+  it('loads the series for the request', async () => {
     // Arrange
     const request = makeRequest();
 
@@ -50,7 +48,7 @@ describe(useSeriesStorage.name, () => {
     expect(result.current.status).toBe('pending');
     await waitFor(() => expect(result.current.status).toBe('success'));
     expect(result.current.data).toEqual(dataFor('ts1', '24h'));
-    expect(retrieveSeries).toHaveBeenCalledWith({ ...request, now: NOW });
+    expect(retrieveSeries).toHaveBeenCalledWith(request);
   });
 
   it('reports an error without data when the request fails', async () => {
@@ -155,7 +153,7 @@ function makeRequest(overrides: { externalId?: string; range?: RangePreset } = {
 
 /** A distinct result per series and range, so tests can tell which one is on screen. */
 function dataFor(externalId: string, range: RangePreset): SeriesData {
-  return { kind: 'numeric', points: [{ timestamp: externalId.length * 1_000 + range.length, value: 1, label: externalId + range }] };
+  return { kind: 'numeric', points: [{ timestamp: externalId.length * 1_000 + range.length, value: 1, label: externalId + range }], windowEnd: 1_000 };
 }
 
 /** Makes the next request wait until the returned function is called. */

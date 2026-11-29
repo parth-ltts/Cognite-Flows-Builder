@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_RANGE, RANGE_PRESETS, getPreset, isRangePreset, suggestRange, windowFor } from './chartRange';
+import { DEFAULT_RANGE, RANGE_PRESETS, getPreset, isRangePreset, windowFor } from './chartRange';
 
 describe(isRangePreset.name, () => {
   it('accepts every preset and nothing else', () => {
@@ -32,36 +32,6 @@ describe(windowFor.name, () => {
   it.each(RANGE_PRESETS.map((preset) => preset.value))('has a positive length for %s', (value) => {
     const window = windowFor(value, 1_000_000_000_000);
     expect(window.end - window.start).toBeGreaterThan(0);
-  });
-});
-
-describe(suggestRange.name, () => {
-  const now = Date.UTC(2024, 5, 15, 12, 0);
-  const ago = (ms: number) => now - ms;
-  const HOUR = 3_600_000;
-  const DAY = 24 * HOUR;
-
-  it.each([
-    ['30 minutes ago', ago(30 * 60_000), '1h'],
-    ['5 hours ago', ago(5 * HOUR), '24h'],
-    ['3 days ago', ago(3 * DAY), '7d'],
-    ['20 days ago', ago(20 * DAY), '30d'],
-    ['60 days ago', ago(60 * DAY), '90d'],
-    ['260 days ago', ago(260 * DAY), '1y'],
-  ])('suggests the shortest range that reaches a datapoint from %s', (_label, at, expected) => {
-    expect(suggestRange(at, now)).toBe(expected);
-  });
-
-  it('includes a datapoint exactly at the edge of a range', () => {
-    expect(suggestRange(ago(24 * HOUR), now)).toBe('24h');
-  });
-
-  it('suggests the shortest range for a datapoint in the future (clock skew)', () => {
-    expect(suggestRange(now + HOUR, now)).toBe('1h');
-  });
-
-  it('suggests nothing when the datapoint is older than the longest range', () => {
-    expect(suggestRange(ago(400 * DAY), now)).toBeNull();
   });
 });
 

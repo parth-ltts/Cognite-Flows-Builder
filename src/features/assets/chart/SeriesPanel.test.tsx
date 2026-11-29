@@ -54,7 +54,7 @@ describe(SeriesPanel.name, () => {
 
     it('explains that text time series cannot be plotted', () => {
       // Act
-      renderPanel({ series: storage({ status: 'success', data: { kind: 'string', points: [] } }), valueType: 'string' });
+      renderPanel({ series: storage({ status: 'success', data: { kind: 'string', points: [], windowEnd: null } }), valueType: 'string' });
 
       // Assert
       expect(screen.getByText('Text values cannot be plotted')).toBeInTheDocument();
@@ -64,7 +64,7 @@ describe(SeriesPanel.name, () => {
 
     it('offers no range choice for a text time series, since there is nothing to plot', () => {
       // Act
-      renderPanel({ series: storage({ status: 'success', data: { kind: 'string', points: [] } }), valueType: 'string' });
+      renderPanel({ series: storage({ status: 'success', data: { kind: 'string', points: [], windowEnd: null } }), valueType: 'string' });
 
       // Assert
       expect(screen.queryByRole('tablist', { name: 'Time range' })).not.toBeInTheDocument();
@@ -72,54 +72,44 @@ describe(SeriesPanel.name, () => {
 
     it('says so when there are no datapoints in the range', () => {
       // Act
-      renderPanel({ series: storage({ status: 'success', data: { kind: 'numeric', points: [] } }), range: '7d' });
+      renderPanel({ series: storage({ status: 'success', data: { kind: 'numeric', points: [], windowEnd: null } }), range: '7d' });
 
       // Assert
       expect(screen.getByText('No datapoints')).toBeInTheDocument();
-      expect(screen.getByText('There are no datapoints in the last 7 days. Try a longer range.')).toBeInTheDocument();
+      expect(screen.getByText('This time series has no datapoints.')).toBeInTheDocument();
       expect(screen.queryByRole('img')).not.toBeInTheDocument();
     });
   });
 
-  describe('empty range with older data', () => {
-    const emptyData: SeriesData = { kind: 'numeric', points: [] };
-    const LAST = Date.UTC(2024, 2, 14, 14, 30);
+  describe('empty window', () => {
+    it('says the series has no datapoints at all when it never had any', () => {
+      // Act
+      renderPanel({ series: storage({ status: 'success', data: { kind: 'numeric', points: [], windowEnd: null } }) });
 
-    it('says when the latest datapoint is from and offers the range that shows it', async () => {
-      // Arrange
-      const onRangeChange = vi.fn<(range: RangePreset) => void>();
+      // Assert
+      expect(screen.getByText('No datapoints')).toBeInTheDocument();
+      expect(screen.getByText('This time series has no datapoints.')).toBeInTheDocument();
+    });
+
+    it('names the window and advises a longer range when this window happens to be empty', () => {
+      // Act
       renderPanel({
-        series: storage({ status: 'success', data: emptyData }),
-        range: '1h',
-        lastDatapointAt: LAST,
-        suggestedRange: '1y',
-        onRangeChange,
+        series: storage({ status: 'success', data: { kind: 'numeric', points: [], windowEnd: Date.UTC(2026, 2, 14, 14, 40) } }),
+        range: '7d',
       });
 
-      // Act
-      await userEvent.click(screen.getByRole('button', { name: 'Show the last year' }));
-
       // Assert
-      expect(screen.getByText('There are no datapoints in the last hour. The latest datapoint is from 2024-03-14 14:30 UTC.')).toBeInTheDocument();
-      expect(onRangeChange).toHaveBeenCalledWith('1y');
+      expect(screen.getByText('There are no datapoints in the 7 days up to 2026-03-14 14:40 UTC. Try a longer range.')).toBeInTheDocument();
     });
+  });
 
-    it('says so when the latest datapoint is older than every range, without offering a range', () => {
+  describe('window', () => {
+    it('describes the plotted window by where the data ends, not by "now"', () => {
       // Act
-      renderPanel({ series: storage({ status: 'success', data: emptyData }), lastDatapointAt: LAST, suggestedRange: null });
+      renderPanel({ series: storage({ status: 'success', data: { ...numericData(), windowEnd: Date.UTC(2026, 2, 14, 14, 40) } }), range: '90d' });
 
       // Assert
-      expect(screen.getByText('There are no datapoints in the last 24 hours. The latest datapoint is from 2024-03-14 14:30 UTC, which is older than the longest range.')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /^Show the last/ })).not.toBeInTheDocument();
-    });
-
-    it('keeps the plain advice when the latest datapoint time is unknown', () => {
-      // Act
-      renderPanel({ series: storage({ status: 'success', data: emptyData }), range: '7d' });
-
-      // Assert
-      expect(screen.getByText('There are no datapoints in the last 7 days. Try a longer range.')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /^Show the last/ })).not.toBeInTheDocument();
+      expect(screen.getByText(/^Pressure over 90 days up to 2026-03-14 14:40 UTC: /)).toBeInTheDocument();
     });
   });
 
@@ -129,7 +119,7 @@ describe(SeriesPanel.name, () => {
       renderPanel({ series: storage({ status: 'success', data: numericData() }) });
 
       // Assert
-      const summary = 'Pressure over the last 24 hours: 4 points, from 1 bar to 4 bar, average 2.5 bar. Last value 4 bar, up 3 bar from the first point.';
+      const summary = 'Pressure over 24 hours up to 2024-01-02 03:00 UTC: 4 points, from 1 bar to 4 bar, average 2.5 bar. Last value 4 bar, up 3 bar from the first point.';
       expect(screen.getByRole('img', { name: summary })).toBeInTheDocument();
       expect(screen.getByText(summary)).toBeInTheDocument();
     });
@@ -245,7 +235,7 @@ describe(SeriesPanel.name, () => {
     it('lists at most 500 readings and says how many older ones are left out', async () => {
       // Arrange
       const points = Array.from({ length: 503 }, (_, index) => ({ timestamp: START + index * 60_000, value: index, label: null }));
-      renderPanel({ series: storage({ status: 'success', data: { kind: 'numeric', points } }) });
+      renderPanel({ series: storage({ status: 'success', data: { kind: 'numeric', points, windowEnd: START } }) });
 
       // Act
       await userEvent.click(screen.getByRole('button', { name: /Show data table/ }));
@@ -263,13 +253,11 @@ type Overrides = {
   valueType?: 'numeric' | 'string' | 'state' | null;
   unit?: string | null;
   onRangeChange?: (range: RangePreset) => void;
-  lastDatapointAt?: number | null;
-  suggestedRange?: RangePreset | null;
 };
 
-function renderPanel({ series = storage({ status: 'idle' }), range = '24h', valueType = 'numeric', unit = 'bar', onRangeChange = () => undefined, lastDatapointAt = null, suggestedRange = null }: Overrides = {}) {
+function renderPanel({ series = storage({ status: 'idle' }), range = '24h', valueType = 'numeric', unit = 'bar', onRangeChange = () => undefined }: Overrides = {}) {
   return render(
-    <SeriesPanel name="Pressure" unit={unit} valueType={valueType} isStep={false} series={series} range={range} onRangeChange={onRangeChange} lastDatapointAt={lastDatapointAt} suggestedRange={suggestedRange} />
+    <SeriesPanel name="Pressure" unit={unit} valueType={valueType} isStep={false} series={series} range={range} onRangeChange={onRangeChange} />
   );
 }
 
@@ -278,7 +266,7 @@ function storage(overrides: Partial<SeriesStorage>): SeriesStorage {
 }
 
 function numericData(): SeriesData {
-  return { kind: 'numeric', points: [1, 3, 2, 4].map((value, index) => point(index, value)) };
+  return { kind: 'numeric', points: [1, 3, 2, 4].map((value, index) => point(index, value)), windowEnd: START + 3 * HOUR };
 }
 
 function stateData(): SeriesData {
@@ -289,6 +277,7 @@ function stateData(): SeriesData {
       { timestamp: START + HOUR, value: 1, label: 'ON' },
       { timestamp: START + 2 * HOUR, value: 1, label: 'ON' },
     ],
+    windowEnd: START + 2 * HOUR,
   };
 }
 

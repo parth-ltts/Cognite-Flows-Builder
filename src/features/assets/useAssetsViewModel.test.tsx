@@ -386,7 +386,7 @@ describe(useAssetsViewModel.name, () => {
       // Arrange
       seriesStorage = {
         status: 'success',
-        data: { kind: 'numeric', points: [{ timestamp: 1_000, value: 2, label: null }] },
+        data: { kind: 'numeric', points: [{ timestamp: 1_000, value: 2, label: null }], windowEnd: 1_000 },
         isRefreshing: true,
         refetch: vi.fn(),
       };
@@ -396,98 +396,6 @@ describe(useAssetsViewModel.name, () => {
 
       // Assert
       expect(result.current.series).toBe(seriesStorage);
-    });
-  });
-
-  describe('empty trend', () => {
-    const DAY = 86_400_000;
-    const emptySeries = (): SeriesStorage => ({
-      status: 'success',
-      data: { kind: 'numeric', points: [] },
-      isRefreshing: false,
-      refetch: vi.fn(),
-    });
-    const latestAt = (timestamp: number): LatestValuesStorage => ({
-      status: 'success',
-      values: new Map<string, LatestValue>([['sp.test:ts1', { timestamp, value: 0 }]]),
-    });
-
-    it('reports when the latest datapoint is and suggests the shortest range that reaches it', () => {
-      // Arrange
-      seriesStorage = emptySeries();
-      latestStorage = latestAt(CLOCK_NOW - 20 * DAY);
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
-
-      // Act
-      act(() => result.current.openTimeSeries('sp.test:ts1'));
-
-      // Assert
-      expect(result.current.lastDatapointAt).toBe(CLOCK_NOW - 20 * DAY);
-      expect(result.current.suggestedRange).toBe('30d');
-    });
-
-    it('suggests nothing when the datapoint is older than the longest range', () => {
-      // Arrange
-      seriesStorage = emptySeries();
-      latestStorage = latestAt(CLOCK_NOW - 400 * DAY);
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
-
-      // Act
-      act(() => result.current.openTimeSeries('sp.test:ts1'));
-
-      // Assert
-      expect(result.current.lastDatapointAt).toBe(CLOCK_NOW - 400 * DAY);
-      expect(result.current.suggestedRange).toBeNull();
-    });
-
-    it('suggests nothing when the chart already has points', () => {
-      // Arrange
-      seriesStorage = { ...emptySeries(), data: { kind: 'numeric', points: [{ timestamp: 1, value: 1, label: null }] } };
-      latestStorage = latestAt(CLOCK_NOW - 20 * DAY);
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
-
-      // Act
-      act(() => result.current.openTimeSeries('sp.test:ts1'));
-
-      // Assert
-      expect(result.current.suggestedRange).toBeNull();
-    });
-
-    it('suggests nothing while the series is still loading or when no latest value is known', () => {
-      // Arrange
-      seriesStorage = { status: 'pending', data: undefined, isRefreshing: false, refetch: vi.fn() };
-      latestStorage = latestAt(CLOCK_NOW - 20 * DAY);
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
-      act(() => result.current.openTimeSeries('sp.test:ts1'));
-
-      // Assert
-      expect(result.current.suggestedRange).toBeNull();
-    });
-
-    it('has no datapoint time when the latest value is unknown', () => {
-      // Arrange
-      seriesStorage = emptySeries();
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
-
-      // Act
-      act(() => result.current.openTimeSeries('sp.test:ts1'));
-
-      // Assert
-      expect(result.current.lastDatapointAt).toBeNull();
-      expect(result.current.suggestedRange).toBeNull();
-    });
-
-    it('has none outside the time series view', () => {
-      // Arrange
-      seriesStorage = emptySeries();
-      latestStorage = latestAt(CLOCK_NOW - 20 * DAY);
-
-      // Act
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
-
-      // Assert
-      expect(result.current.lastDatapointAt).toBeNull();
-      expect(result.current.suggestedRange).toBeNull();
     });
   });
 
@@ -648,9 +556,6 @@ describe(useAssetsViewModel.name, () => {
 
 type ManualTimers = { timers: Timers; flush: () => void };
 
-/** The injected clock: 15 June 2024, 12:00 UTC. */
-const CLOCK_NOW = Date.UTC(2024, 5, 15, 12, 0);
-
 function stateJson(patch: Partial<AssetsState>): string {
   return JSON.stringify({ ...DEFAULT_ASSETS_STATE, ...patch });
 }
@@ -681,7 +586,6 @@ function makeManualTimers(): ManualTimers {
   let nextId = 0;
   return {
     timers: {
-      now: () => CLOCK_NOW,
       setTimeout: (callback) => {
         nextId += 1;
         pending.set(nextId, callback);

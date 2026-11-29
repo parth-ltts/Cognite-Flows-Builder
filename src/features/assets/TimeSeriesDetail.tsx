@@ -20,8 +20,6 @@ type TimeSeriesDetailProps = {
   series: SeriesStorage;
   range: RangePreset;
   onRangeChange: (range: RangePreset) => void;
-  lastDatapointAt: number | null;
-  suggestedRange: RangePreset | null;
   onOpenAsset: (key: string) => void;
   onOpenActivity: (key: string) => void;
 };
@@ -33,8 +31,6 @@ export function TimeSeriesDetail({
   series,
   range,
   onRangeChange,
-  lastDatapointAt,
-  suggestedRange,
   onOpenAsset,
   onOpenActivity,
 }: TimeSeriesDetailProps) {
@@ -64,8 +60,6 @@ export function TimeSeriesDetail({
         series={series}
         range={range}
         onRangeChange={onRangeChange}
-        lastDatapointAt={lastDatapointAt}
-        suggestedRange={suggestedRange}
       />
 
       <DetailSection title="Assets" count={assets.length}>
