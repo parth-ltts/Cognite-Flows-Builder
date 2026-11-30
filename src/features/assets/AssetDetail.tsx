@@ -2,11 +2,11 @@ import { Tabs, TabsList, TabsPanel, TabsTrigger } from '@cognite/aura/components
 
 import { DetailCard } from './DetailCard';
 import { DetailHeader } from './DetailHeader';
-import { assetName } from './filterItems';
+import { assetName } from './itemNames';
 import { ActivitiesTable, FilesTable, TimeSeriesTable } from './LinkedTables';
+import { TruncationNote } from './TruncationNote';
 
-import type { LinkedAsset } from '@/cdf/linkDataset';
-import type { LatestValue } from '@/cdf/types';
+import type { LatestValue, LinkedAsset } from '@/cdf/types';
 import type { LatestValuesStorage } from '@/cdf/useLatestValuesStorage';
 import { isAssetsTab, type AssetsTab } from '@/state/assetsState';
 
@@ -32,13 +32,14 @@ export function AssetDetail({
   const { asset, timeSeries, activities, files } = linked;
 
   return (
-    <DetailCard label={`Details for ${assetName(linked)}`}>
+    <DetailCard label={`Details for ${assetName(linked.asset)}`}>
       <DetailHeader
-        title={assetName(linked)}
+        title={assetName(linked.asset)}
         externalId={asset.ref.externalId}
         description={asset.description}
         tags={asset.tags}
       />
+      <TruncationNote truncated={linked.truncated} />
 
       <Tabs value={tab} onValueChange={(value) => isAssetsTab(value) && onTabChange(value)}>
         <TabsList>

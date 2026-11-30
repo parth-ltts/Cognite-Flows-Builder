@@ -1,11 +1,11 @@
 import { DetailCard } from './DetailCard';
 import { DetailHeader } from './DetailHeader';
 import { DetailSection } from './DetailSection';
-import { activityName } from './filterItems';
+import { activityName } from './itemNames';
 import { AssetsTable, FilesTable, TimeSeriesTable } from './LinkedTables';
+import { TruncationNote } from './TruncationNote';
 
-import type { LinkedActivity } from '@/cdf/linkDataset';
-import type { LatestValue } from '@/cdf/types';
+import type { LatestValue, LinkedActivity } from '@/cdf/types';
 import type { LatestValuesStorage } from '@/cdf/useLatestValuesStorage';
 import { formatTimestamp } from '@/lib/format';
 
@@ -21,9 +21,9 @@ export function ActivityDetail({ linked, latest, latestStatus, onOpenAsset, onOp
   const { activity, assets, timeSeries, files } = linked;
 
   return (
-    <DetailCard label={`Details for ${activityName(linked)}`}>
+    <DetailCard label={`Details for ${activityName(linked.activity)}`}>
       <DetailHeader
-        title={activityName(linked)}
+        title={activityName(linked.activity)}
         externalId={activity.ref.externalId}
         description={activity.description}
         tags={activity.tags}
@@ -34,6 +34,7 @@ export function ActivityDetail({ linked, latest, latestStatus, onOpenAsset, onOp
           ['Scheduled end', formatTimestamp(activity.scheduledEndTime)],
         ]}
       />
+      <TruncationNote truncated={linked.truncated} />
 
       <DetailSection title="Assets" count={assets.length}>
         <AssetsTable items={assets} onOpen={onOpenAsset} />

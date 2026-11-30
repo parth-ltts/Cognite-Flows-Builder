@@ -16,7 +16,7 @@ import { AssetsStateProvider } from '@/state/AssetsStateProvider';
 type AppConnectResult = { api: HostApi; initialState?: string };
 
 const loadingFallback = (
-  <main className="min-h-screen bg-muted/50 text-foreground">
+  <main className="min-h-screen bg-base-background text-base-foreground">
     <section className="mx-auto flex min-h-screen w-full max-w-lg flex-col justify-center p-4 sm:p-8">
       <div className="mx-auto w-full max-w-sm">
         <Card aria-label="Loading project" aria-live="polite">
@@ -33,7 +33,7 @@ const loadingFallback = (
 );
 
 const errorFallback = (
-  <main className="min-h-screen bg-muted/50 text-foreground">
+  <main className="min-h-screen bg-base-background text-base-foreground">
     <section className="mx-auto flex min-h-screen w-full max-w-lg flex-col justify-center p-4 sm:p-8">
       <div className="mx-auto w-full max-w-sm">
         <Alert>
@@ -54,12 +54,18 @@ function App({
   connectToHostApp = deps?.connectToHostApp ?? connectToHostAppImpl,
 }: AppProps) {
   const [connection, setConnection] = useState<AppConnectResult | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    void connectToHostApp().then((result) => {
-      if (!cancelled) setConnection(result);
-    });
+    connectToHostApp().then(
+      (result) => {
+        if (!cancelled) setConnection(result);
+      },
+      () => {
+        if (!cancelled) setFailed(true);
+      }
+    );
     return () => {
       cancelled = true;
     };
@@ -69,6 +75,8 @@ function App({
     () => ({ api: connection?.api ?? null, initialState: connection?.initialState }),
     [connection]
   );
+
+  if (failed) return errorFallback;
 
   return (
     <CogniteSdkProvider loadingFallback={loadingFallback} errorFallback={errorFallback} deps={deps}>

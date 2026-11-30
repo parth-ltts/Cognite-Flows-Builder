@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { isTransientError, withRetry, type RetryOptions } from './retry';
+import { isTransientError, readRetryAfterMs, withRetry, type RetryOptions } from './retry';
 
 describe(isTransientError.name, () => {
   it.each([408, 425, 429, 500, 503])('treats status %i as transient', (status) => {
@@ -50,6 +50,35 @@ describe(withRetry.name, () => {
     expect(options.sleep).toHaveBeenNthCalledWith(2, 200);
   });
 
+  it('spreads waits with jitter between half and all of the backoff', async () => {
+    // Arrange
+    const options = { ...makeOptions(), random: () => 0 };
+    const task = vi.fn<() => Promise<string>>().mockRejectedValueOnce({ status: 503 }).mockResolvedValue('ok');
+
+    // Act
+    await withRetry(task, options);
+
+    // Assert
+    expect(options.sleep).toHaveBeenCalledWith(50);
+  });
+
+  it('waits for the Retry-After the server sent, capped at the maximum', async () => {
+    // Arrange
+    const options = makeOptions();
+    const task = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce({ status: 429, headers: { 'Retry-After': '2' } })
+      .mockRejectedValueOnce({ status: 429, headers: { 'retry-after': '9999' } })
+      .mockResolvedValue('ok');
+
+    // Act
+    await withRetry(task, options);
+
+    // Assert
+    expect(options.sleep).toHaveBeenNthCalledWith(1, 2000);
+    expect(options.sleep).toHaveBeenNthCalledWith(2, 5000);
+  });
+
   it('gives up after the configured number of retries', async () => {
     // Arrange
     const options = makeOptions();
@@ -74,6 +103,19 @@ describe(withRetry.name, () => {
   });
 });
 
+describe(readRetryAfterMs.name, () => {
+  it('returns null without a usable header', () => {
+    expect(readRetryAfterMs(new Error('x'))).toBeNull();
+    expect(readRetryAfterMs({ headers: null })).toBeNull();
+    expect(readRetryAfterMs({ headers: {} })).toBeNull();
+    expect(readRetryAfterMs({ headers: { 'retry-after': 'Wed, 21 Oct 2026 07:28:00 GMT' } })).toBeNull();
+  });
+
+  it('reads seconds regardless of header name case', () => {
+    expect(readRetryAfterMs({ headers: { 'Retry-After': '3' } })).toBe(3000);
+  });
+});
+
 function makeOptions(): RetryOptions {
-  return { retries: 3, baseDelayMs: 100, sleep: vi.fn(() => Promise.resolve()) };
+  return { retries: 3, baseDelayMs: 100, maxDelayMs: 5000, sleep: vi.fn(() => Promise.resolve()), random: () => 1 };
 }

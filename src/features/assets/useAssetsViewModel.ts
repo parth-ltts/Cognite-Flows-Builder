@@ -1,30 +1,21 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from 'react';
+import { createContext, useCallback, useContext, useMemo } from 'react';
 
-import {
-  filterActivities,
-  filterAssets,
-  filterTimeSeries,
-  sortActivitiesByName,
-  sortAssetsByName,
-  sortTimeSeriesByName,
-} from './filterItems';
+import type { AssetsViewModel } from './assetsViewModelType';
+import { useHostSyncedUpdate, type Timers } from './useHostSyncedUpdate';
 
 import type { RangePreset } from '@/cdf/chartRange';
-import type { LinkedActivity, LinkedAsset, LinkedDataset, LinkedTimeSeries } from '@/cdf/linkDataset';
 import type { SeriesRequest } from '@/cdf/SeriesService';
-import type { InstanceRef, LatestValue } from '@/cdf/types';
-import { useCdfDatasetStorage } from '@/cdf/useCdfDatasetStorage';
-import { useLatestValuesStorage, type LatestValuesStorage } from '@/cdf/useLatestValuesStorage';
-import { useSeriesStorage, type SeriesStorage } from '@/cdf/useSeriesStorage';
+import type { InstanceRef } from '@/cdf/types';
+import { useActivityDetail, useAssetDetail, useTimeSeriesDetail } from '@/cdf/useDetailStorage';
+import { useLatestValuesStorage } from '@/cdf/useLatestValuesStorage';
+import { useActivitiesListStorage, useAssetsListStorage, useTimeSeriesListStorage } from '@/cdf/useListStorage';
+import { useOverviewStorage } from '@/cdf/useOverviewStorage';
+import { useSeriesStorage } from '@/cdf/useSeriesStorage';
 import { useHostConnection } from '@/host/hostConnectionContext';
-import { parseAssetsState, type AssetsState, type AssetsTab, type BrowseView } from '@/state/assetsState';
+import type { AssetsTab, BrowseView } from '@/state/assetsState';
 import { useAssetsState } from '@/state/assetsStateContext';
 
-/** Injected so tests can control debouncing without real time. */
-export type Timers = {
-  setTimeout: (callback: () => void, ms: number) => unknown;
-  clearTimeout: (handle: unknown) => void;
-};
+export type { AssetsViewModel, Timers };
 
 const defaultTimers: Timers = {
   setTimeout: (callback, ms) => window.setTimeout(callback, ms),
@@ -33,14 +24,17 @@ const defaultTimers: Timers = {
   },
 };
 
-/** Typing in the search box changes state on every keystroke; the URL only needs the settled value. */
-const HOST_SYNC_DEBOUNCE_MS = 250;
-
 /** Upper bound of time series whose latest value is read for one screen. */
 export const MAX_LATEST_REFS = 500;
 
 const defaultDeps = {
-  useCdfDatasetStorage,
+  useOverviewStorage,
+  useAssetsListStorage,
+  useTimeSeriesListStorage,
+  useActivitiesListStorage,
+  useAssetDetail,
+  useTimeSeriesDetail,
+  useActivityDetail,
   useLatestValuesStorage,
   useSeriesStorage,
   useAssetsState,
@@ -50,43 +44,6 @@ const defaultDeps = {
 export type AssetsViewModelContextType = typeof defaultDeps;
 export const AssetsViewModelContext = createContext<AssetsViewModelContextType>(defaultDeps);
 
-export type AssetsViewModel = {
-  status: 'loading' | 'error' | 'ready';
-  errorMessage: string | null;
-  totals: LinkedDataset['totals'] | null;
-  unlinked: LinkedDataset['unlinked'] | null;
-  view: BrowseView;
-  /** Matches of the search, sorted by name. Only the list of the current view is filled. */
-  assets: LinkedAsset[];
-  timeSeries: LinkedTimeSeries[];
-  activities: LinkedActivity[];
-  search: string;
-  tab: AssetsTab;
-  selectedAsset: LinkedAsset | null;
-  selectedTimeSeries: LinkedTimeSeries | null;
-  selectedActivity: LinkedActivity | null;
-  /** Latest datapoint per `space:externalId` for the time series on screen. */
-  latest: ReadonlyMap<string, LatestValue>;
-  latestStatus: LatestValuesStorage['status'];
-  /** Time range of the chart of the selected time series. */
-  range: RangePreset;
-  /** Plotted points of the selected time series in the time series view. */
-  series: SeriesStorage;
-  setView: (view: BrowseView) => void;
-  setRange: (range: RangePreset) => void;
-  setSearch: (search: string) => void;
-  setTab: (tab: AssetsTab) => void;
-  /** Select an item in the current view. */
-  selectAsset: (key: string | null) => void;
-  selectTimeSeries: (key: string | null) => void;
-  selectActivity: (key: string | null) => void;
-  /** Go to an item in its own view (used by links between items). */
-  openAsset: (key: string) => void;
-  openTimeSeries: (key: string) => void;
-  openActivity: (key: string) => void;
-  retry: () => void;
-};
-
 const FALLBACK_ERROR = 'Failed to load data from CDF.';
 
 function describeError(error: unknown): string {
@@ -94,107 +51,60 @@ function describeError(error: unknown): string {
 }
 
 /**
- * Stateless: data comes from the dataset and latest-value storages, UI state from the shared
- * assets state. Owns the host contract: seeds from `initialState` and pushes changes via
+ * Stateless: data comes from the overview, list, detail and latest-value storages, UI state from the
+ * shared assets state. Owns the host contract: seeds from `initialState` and pushes changes via
  * `syncInternalState` (debounced, always with the latest state). Call once, at the top of the view tree.
  */
 export function useAssetsViewModel(): AssetsViewModel {
-  const { useCdfDatasetStorage, useLatestValuesStorage, useSeriesStorage, useAssetsState, useHostConnection, timers } =
-    useContext(AssetsViewModelContext);
-  const storage = useCdfDatasetStorage();
+  const {
+    useOverviewStorage,
+    useAssetsListStorage,
+    useTimeSeriesListStorage,
+    useActivitiesListStorage,
+    useAssetDetail,
+    useTimeSeriesDetail,
+    useActivityDetail,
+    useLatestValuesStorage,
+    useSeriesStorage,
+    useAssetsState,
+    useHostConnection,
+    timers,
+  } = useContext(AssetsViewModelContext);
+  const overview = useOverviewStorage();
   const { state, setState } = useAssetsState();
   const { api, initialState } = useHostConnection();
-  const data = storage.data;
 
-  // Bookkeeping, not UI state: the latest state (so same-tick updates merge instead of
-  // overwriting each other), whether the user already changed something, and the pending sync.
-  const latestState = useRef(state);
-  const changedByUser = useRef(false);
-  const seeded = useRef(false);
-  const pendingSync = useRef<unknown>(null);
-
-  useEffect(() => {
-    latestState.current = state;
-  }, [state]);
-
-  useEffect(() => {
-    if (seeded.current || !initialState) return;
-    seeded.current = true;
-    if (changedByUser.current) return; // never overwrite what the user did while the host was connecting
-    const restored = parseAssetsState(initialState);
-    if (restored) setState(restored);
-  }, [initialState, setState]);
-
-  useEffect(
-    () => () => {
-      if (pendingSync.current !== null) timers.clearTimeout(pendingSync.current);
-    },
-    [timers]
-  );
-
-  const update = useCallback(
-    (patch: Partial<AssetsState>) => {
-      changedByUser.current = true;
-      const next = { ...latestState.current, ...patch };
-      latestState.current = next;
-      setState(next);
-
-      if (!api) return;
-      if (pendingSync.current !== null) timers.clearTimeout(pendingSync.current);
-      pendingSync.current = timers.setTimeout(() => {
-        pendingSync.current = null;
-        void api.syncInternalState(JSON.stringify(latestState.current));
-      }, HOST_SYNC_DEBOUNCE_MS);
-    },
-    [setState, api, timers]
-  );
+  const update = useHostSyncedUpdate({ state, setState, api, initialState, timers });
 
   const { view, search } = state;
-  const assets = useMemo(
-    () => (view === 'assets' ? sortAssetsByName(filterAssets(data?.assets ?? [], search)) : []),
-    [data, view, search]
-  );
-  const timeSeries = useMemo(
-    () => (view === 'timeSeries' ? sortTimeSeriesByName(filterTimeSeries(data?.timeSeries ?? [], search)) : []),
-    [data, view, search]
-  );
-  const activities = useMemo(
-    () => (view === 'activities' ? sortActivitiesByName(filterActivities(data?.activities ?? [], search)) : []),
-    [data, view, search]
-  );
 
-  const selectedAsset = useMemo(
-    () => data?.assets.find(({ asset }) => asset.key === state.selectedAssetKey) ?? null,
-    [data, state.selectedAssetKey]
-  );
-  const selectedTimeSeries = useMemo(
-    () => data?.timeSeries.find((item) => item.timeSeries.key === state.selectedTimeSeriesKey) ?? null,
-    [data, state.selectedTimeSeriesKey]
-  );
-  const selectedActivity = useMemo(
-    () => data?.activities.find(({ activity }) => activity.key === state.selectedActivityKey) ?? null,
-    [data, state.selectedActivityKey]
-  );
+  // Only the list and the detail of the view on screen are loaded.
+  const assets = useAssetsListStorage(search, view === 'assets');
+  const timeSeries = useTimeSeriesListStorage(search, view === 'timeSeries');
+  const activities = useActivitiesListStorage(search, view === 'activities');
+  const selectedAsset = useAssetDetail(view === 'assets' ? state.selectedAssetKey : null);
+  const selectedTimeSeries = useTimeSeriesDetail(view === 'timeSeries' ? state.selectedTimeSeriesKey : null);
+  const selectedActivity = useActivityDetail(view === 'activities' ? state.selectedActivityKey : null);
 
   // Latest values are only read for the time series the current screen shows.
   const latestRefs = useMemo<InstanceRef[]>(() => {
-    if (view === 'assets' && selectedAsset && state.tab === 'timeSeries') {
-      return selectedAsset.timeSeries.slice(0, MAX_LATEST_REFS).map((series) => series.ref);
+    if (view === 'assets' && selectedAsset.data && state.tab === 'timeSeries') {
+      return selectedAsset.data.timeSeries.slice(0, MAX_LATEST_REFS).map((series) => series.ref);
     }
-    if (view === 'timeSeries' && selectedTimeSeries) return [selectedTimeSeries.timeSeries.ref];
-    if (view === 'activities' && selectedActivity) {
-      return selectedActivity.timeSeries.slice(0, MAX_LATEST_REFS).map((series) => series.ref);
+    if (view === 'timeSeries' && selectedTimeSeries.data) return [selectedTimeSeries.data.timeSeries.ref];
+    if (view === 'activities' && selectedActivity.data) {
+      return selectedActivity.data.timeSeries.slice(0, MAX_LATEST_REFS).map((series) => series.ref);
     }
     return [];
-  }, [view, state.tab, selectedAsset, selectedTimeSeries, selectedActivity]);
+  }, [view, state.tab, selectedAsset.data, selectedTimeSeries.data, selectedActivity.data]);
   const latest = useLatestValuesStorage(latestRefs);
 
   // The chart belongs to the time series view, so nothing is requested elsewhere.
-  const seriesRequest = useMemo<Omit<SeriesRequest, 'now'> | null>(() => {
-    if (view !== 'timeSeries' || !selectedTimeSeries) return null;
-    const { ref, valueType, isStep } = selectedTimeSeries.timeSeries;
+  const seriesRequest = useMemo<SeriesRequest | null>(() => {
+    if (view !== 'timeSeries' || !selectedTimeSeries.data) return null;
+    const { ref, valueType, isStep } = selectedTimeSeries.data.timeSeries;
     return { ref, valueType, isStep, range: state.range };
-  }, [view, selectedTimeSeries, state.range]);
+  }, [view, selectedTimeSeries.data, state.range]);
   const series = useSeriesStorage(seriesRequest);
 
   const setView = useCallback((next: BrowseView) => update({ view: next, search: '' }), [update]);
@@ -204,10 +114,7 @@ export function useAssetsViewModel(): AssetsViewModel {
   const selectAsset = useCallback((key: string | null) => update({ selectedAssetKey: key }), [update]);
   const selectTimeSeries = useCallback((key: string | null) => update({ selectedTimeSeriesKey: key }), [update]);
   const selectActivity = useCallback((key: string | null) => update({ selectedActivityKey: key }), [update]);
-  const openAsset = useCallback(
-    (key: string) => update({ view: 'assets', selectedAssetKey: key, search: '' }),
-    [update]
-  );
+  const openAsset = useCallback((key: string) => update({ view: 'assets', selectedAssetKey: key, search: '' }), [update]);
   const openTimeSeries = useCallback(
     (key: string) => update({ view: 'timeSeries', selectedTimeSeriesKey: key, search: '' }),
     [update]
@@ -218,16 +125,19 @@ export function useAssetsViewModel(): AssetsViewModel {
   );
 
   return {
-    status: storage.status === 'pending' ? 'loading' : storage.status === 'error' ? 'error' : 'ready',
-    errorMessage: storage.status === 'error' ? describeError(storage.error) : null,
-    totals: data?.totals ?? null,
-    unlinked: data?.unlinked ?? null,
+    status: overview.status === 'pending' ? 'loading' : overview.status === 'error' ? 'error' : 'ready',
+    errorMessage: overview.status === 'error' ? describeError(overview.error) : null,
+    totals: overview.data?.totals ?? null,
+    unlinked: overview.data?.unlinked ?? null,
     view,
     assets,
     timeSeries,
     activities,
     search,
     tab: state.tab,
+    selectedAssetKey: state.selectedAssetKey,
+    selectedTimeSeriesKey: state.selectedTimeSeriesKey,
+    selectedActivityKey: state.selectedActivityKey,
     selectedAsset,
     selectedTimeSeries,
     selectedActivity,
@@ -245,6 +155,6 @@ export function useAssetsViewModel(): AssetsViewModel {
     openAsset,
     openTimeSeries,
     openActivity,
-    retry: storage.refetch,
+    retry: overview.refetch,
   };
 }

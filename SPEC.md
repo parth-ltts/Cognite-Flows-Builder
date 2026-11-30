@@ -22,12 +22,12 @@
 
 ### Acceptance Scenarios
 
-- Given the app starts, when the data is loading, then the analyst sees a loading state, and no partial list is presented as complete.
-- Given every page of every view has loaded, when the analyst opens the app, then the asset list shows all assets, with the number of linked time series, activities and files per asset.
-- Given an asset with time series, activities and files, when the analyst selects it, then they see each of those lists on the asset detail.
+- Given the app starts, when the counts are loading, then the analyst sees a loading placeholder shaped like the page; once they arrive, the totals and the first page of assets appear, and nothing else is downloaded.
+- Given the first page of a list has loaded, when more exist, then a "Load more" button adds the next page of 100; nothing is loaded in advance.
+- Given an asset with time series, activities and files, when the analyst selects it, then the app loads what points at it (at most 500 of each kind) and shows each as a tab; a note says when a list was cut.
 - Given an activity references time series, when the analyst views that activity, then the referenced time series are shown with it.
-- Given a time series, activity or file references no known asset, when data loads, then it is still counted in the totals and reported as unlinked, so no fetched data is silently dropped.
-- Given the analyst types in the search box, when results update, then only assets matching name, external ID, description or tags are listed.
+- Given a time series, activity or file references no asset, when the counts load, then it is reported as "not linked to any asset", naming only the kinds that have any.
+- Given the analyst types in the search box, when they stop typing (300 ms), then the server searches names and descriptions of the current view and the matching items replace the list, with the previous results dimmed meanwhile; if the search filled a whole page, the analyst is told to refine it.
 - Given the analyst switches to the Time series or Activities view, when the list loads, then every time series or activity is listed (including those not linked to an asset), searchable by name, external ID, description and tags.
 - Given the analyst selects a time series, when its detail opens, then they see its assets, the activities related to it, the files of its assets, and its latest value with the time it was recorded.
 - Given the analyst selects an activity, when its detail opens, then they see its assets, the time series it is related to (each with its latest value) and the files of its assets.
@@ -51,36 +51,42 @@
 
 ### Functional Requirements
 
-- FR-001: System MUST fetch **all** instances (every page, following `nextCursor` until exhausted) of these four views from the Cognite Core Data Model:
+- FR-001: System MUST NOT download whole views. It reads from these four Core Data Model views, in the amounts the screen needs:
   - `cdf_cdm` `CogniteAsset` `v1`
   - `cdf_cdm` `CogniteTimeSeries` `v1`
   - `cdf_cdm` `CogniteActivity` `v1`
   - `cdf_cdm` `CogniteFile` `v1`
-- FR-002: System MUST link time series to assets through `CogniteTimeSeries.assets`.
+  Totals come from `instances.aggregate` (a count per view); lists are loaded one page of 100 at a time with `instances.list` and `nextCursor`, only for the view on screen and only when the user asks for more; text search uses `instances.search`.
+  - `cdf_cdm` `CogniteAsset` `v1`
+  - `cdf_cdm` `CogniteTimeSeries` `v1`
+  - `cdf_cdm` `CogniteActivity` `v1`
+  - `cdf_cdm` `CogniteFile` `v1`
+- FR-002: The time series of an asset MUST be the time series whose `CogniteTimeSeries.assets` contains it, found with a server-side `containsAny` filter.
 - FR-003: System MUST link activities to assets through `CogniteActivity.assets`, and to time series through `CogniteActivity.timeSeries` ("time series this activity is related to"). An asset's activities are the union of activities that reference the asset directly and activities that use one of the asset's time series.
 - FR-004: System MUST link files to assets through `CogniteFile.assets`. `CogniteFile` has no direct relation to time series or activities, so the files shown for a time series or an activity are the files of that item's assets.
-- FR-005: System MUST show, per asset, all linked time series, activities and files, with counts.
-- FR-006: System MUST report totals for all four views and the number of time series, activities and files that are not linked to any known asset.
-- FR-007: System MUST let the analyst search assets by name, external ID, description and tags.
+- FR-005: System MUST show, for the selected asset, its time series, activities and files, read when it is selected (one `instances.query` with a result set per kind, capped at 500 each). Counts per asset are not shown in lists, because they would need a request per row.
+- FR-006: System MUST report the totals of all four views and the number of time series, activities and files that reference no asset, using aggregate counts. An activity counts as not linked when it has no `assets`, whether or not it uses time series that have assets.
+- FR-007: System MUST let the analyst search assets, time series and activities by name and description. Search is served by the server (`instances.search`, best 100 matches); external ID and tags are not searched.
 - FR-008: System MUST show clear loading, error (with retry) and empty states.
 - FR-009: System MUST restore the current view (assets, time series or activities), the selected asset, time series and activity, the selected asset tab, the chart time range and the search text on reload and from shared links, via host-synced state. Changes are sent to the host after they settle (debounced), never losing the latest state.
 - FR-013: System MUST offer separate Assets, Time series and Activities views, each with a searchable list and a detail panel; the Time series and Activities lists include items not linked to any asset.
 - FR-014: System MUST show, for a selected time series or activity, its linked assets, related time series or activities, and files (derived through assets), and let the analyst open any linked item.
 - FR-015: System MUST show the latest datapoint (value and timestamp) of time series in the asset's time series tab, in the time series detail, and for the time series of an activity. Latest values are read with `timeseries.data.retrieveLatest` addressed by instance ID, in batches of at most 100, ignoring unknown IDs, for at most 500 time series per screen. A time series without a datapoint, or a failed read, shows a dash and does not block the screen. State time series show their string value when present.
-- FR-016: System MUST render at most 500 rows of any list and tell the analyst how many are hidden.
+- FR-016: System MUST cap related items of a selected item at 500 per kind and follow at most 100 references when filtering by them, and MUST say when a list was cut. Lists are shown in the order CDF returns them (no client-side sorting of partial data).
 - FR-017: System MUST show a trend chart for the selected time series in the time series view, over a range chosen from 1h, 24h, 7d, 30d, 90d and 1y (default 24h). The range ends at the series' latest datapoint, not at the current time, so a series that stopped reporting still has a chart. Times are shown in UTC.
 - FR-018: The latest datapoint of the series MUST be looked up first to anchor the window. Numeric time series MUST then be read as server-side aggregates (average, or step interpolation for step series) with a bucket size per range chosen to give roughly 40 to 200 points, so the number of points stays bounded. State time series MUST be read as raw datapoints (at most 1,000). Text time series MUST NOT be requested or plotted.
 - FR-019: The chart MUST be one line on one value axis (never two axes), with a 2px line, a faint area wash, hairline solid gridlines, an end marker, a crosshair tooltip showing the value first, and colours taken from Aura chart tokens so light and dark mode both work.
 - FR-020: Every chart MUST have a text summary, key figures, and a table view of the plotted values, so no value is reachable only through the pointer.
 - FR-021: While a new range loads, the system MUST keep the previous chart for the same time series on screen (dimmed, marked busy); a different time series MUST NOT show the previous series' chart.
 - FR-010: System MUST read data through the host-provided CDF client (project, base URL and token from the Fusion host), with no hardcoded cluster or token.
+- FR-010a: If the connection to the Fusion host fails, System MUST show "Failed to connect to Fusion host" instead of loading indefinitely. Transient CDF failures (408, 425, 429, 5xx) are retried with jittered backoff, honouring `Retry-After`, in one place (the services), not again by the query cache.
 - FR-011: System MUST limit concurrent CDF requests and retry transient failures (HTTP 429 and 5xx) a bounded number of times.
 - FR-012: System MUST be read-only (Tier 1: Monitoring & reporting); it does not write to CDF.
 
 ## Success Criteria
 
 - SC-001: An asset health check takes the analyst under 10 minutes. The current baseline is unknown and must be measured before launch.
-- SC-002: The asset, time series, activity and file totals shown in the app equal the instance counts of the four views in the project (no data silently missing).
+- SC-002: The totals shown equal the instance counts of the four views in the project (they are the aggregate counts, not the number of loaded rows).
 
 ## Clarifications
 
@@ -90,7 +96,7 @@
 - Are the range presets (1h to 1y) and their bucket sizes right for the analysts, and should a custom date range be offered?
 - Which asset scope does the analyst monitor (whole hierarchy, a site, a unit)? The app currently loads everything in the project.
 - What is the current time to complete a health check (baseline for SC-001)?
-- For very large projects (hundreds of thousands of instances), is loading everything up front acceptable, or should detail be loaded on demand?
+- Should lists be sortable by name? Lists are in CDF order because sorting a partly loaded list would mislead and server-side sorting needs a cursorable index on the property.
 
 ## Assumptions
 
@@ -112,12 +118,23 @@
 
 | View | Space | Version | Used for |
 | --- | --- | --- | --- |
-| `CogniteAsset` | `cdf_cdm` | `v1` | Assets, including parent and path |
+| `CogniteAsset` | `cdf_cdm` | `v1` | Assets (their `path` is not read: it is up to 100 references per asset and unused) |
 | `CogniteTimeSeries` | `cdf_cdm` | `v1` | Time series, linked to assets via `assets` |
 | `CogniteActivity` | `cdf_cdm` | `v1` | Activities, linked to assets via `assets` and to time series via `timeSeries` |
 | `CogniteFile` | `cdf_cdm` | `v1` | Files, linked to assets via `assets` |
 
-All four are read with `instances.list` (nodes with data in the view), paginated with `limit: 1000` and `nextCursor`. Relationships are direct-relation properties on the nodes, so they are joined in the client by instance ID, with no per-asset (N+1) requests.
+Nothing is downloaded in bulk. Each screen asks only for what it shows:
+
+| Need | Request |
+| --- | --- |
+| Totals and "not linked" counts | `instances.aggregate` with `count` per view; the not-linked counts add a `not exists` filter on the view's `assets` property (7 small requests, no instances) |
+| A page of a list | `instances.list`, `sources` = the view, `limit: 100`, `cursor`; only for the view on screen, only when asked |
+| Search | `instances.search` on `name` and `description`, `limit: 100` |
+| The selected item | `instances.retrieve` by instance ID |
+| What points at an asset | one `instances.query` with a result set per kind (time series, activities, files), each filtered with `hasData` and a `containsAny` on the reference property (`assets`), `limit: 501`; activities that use the asset's time series are a second query (`containsAny` on `timeSeries`) |
+| Related items of a time series or activity | `instances.retrieve` of the referenced IDs, plus `instances.query` for activities and files (`containsAny`) |
+
+Every call runs under a concurrency cap and retries transient failures. Results are cached per project (React Query).
 
 **Source of truth:** the property definitions below come from the [Core data model reference](https://docs.cognite.com/cdf/dm/dm_reference/dm_core_data_model) and were checked against it.
 

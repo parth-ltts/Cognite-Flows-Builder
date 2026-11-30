@@ -5,8 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ActivityDetail } from './ActivityDetail';
 
 import { makeActivity, makeAsset, makeFile, makeTimeSeries } from '@/__mocks__/cdfNodes';
-import type { LinkedActivity } from '@/cdf/linkDataset';
-import type { LatestValue } from '@/cdf/types';
+import type { LatestValue, LinkedActivity } from '@/cdf/types';
 import type { LatestValuesStorage } from '@/cdf/useLatestValuesStorage';
 
 describe(ActivityDetail.name, () => {
@@ -58,6 +57,14 @@ describe(ActivityDetail.name, () => {
     expect(screen.getByRole('heading', { name: 'Files of its assets (1)' })).toBeInTheDocument();
   });
 
+  it('says some related items are not shown when the lists were cut', () => {
+    // Act
+    renderDetail({ truncated: true });
+
+    // Assert
+    expect(screen.getByText(/Some related items are not shown/)).toBeInTheDocument();
+  });
+
   it('explains when nothing is linked', () => {
     // Act
     renderDetail({});
@@ -100,6 +107,7 @@ function renderDetail(overrides: Partial<LinkedActivity> = {}, extra: ExtraProps
     assets: [],
     timeSeries: [],
     files: [],
+    truncated: false,
     ...overrides,
   };
   return render(

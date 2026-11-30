@@ -153,8 +153,8 @@ describe(SeriesPanel.name, () => {
 
       // Assert
       expect(screen.getByRole('img')).toBeInTheDocument();
-      expect(screen.getByTestId('series-frame')).toHaveAttribute('aria-busy', 'true');
-      expect(screen.getByTestId('series-frame')).toHaveClass('opacity-60');
+      expect(screen.getByRole('group', { name: 'Chart and key figures' })).toHaveAttribute('aria-busy', 'true');
+      expect(screen.getByRole('group', { name: 'Chart and key figures' })).toHaveClass('opacity-60');
     });
 
     it('is not marked busy when nothing is loading', () => {
@@ -162,8 +162,8 @@ describe(SeriesPanel.name, () => {
       renderPanel({ series: storage({ status: 'success', data: numericData() }) });
 
       // Assert
-      expect(screen.getByTestId('series-frame')).toHaveAttribute('aria-busy', 'false');
-      expect(screen.getByTestId('series-frame')).not.toHaveClass('opacity-60');
+      expect(screen.getByRole('group', { name: 'Chart and key figures' })).toHaveAttribute('aria-busy', 'false');
+      expect(screen.getByRole('group', { name: 'Chart and key figures' })).not.toHaveClass('opacity-60');
     });
   });
 

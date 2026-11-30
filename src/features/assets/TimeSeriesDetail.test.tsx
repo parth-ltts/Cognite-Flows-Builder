@@ -7,8 +7,7 @@ import { TimeSeriesDetail } from './TimeSeriesDetail';
 import { makeActivity, makeAsset, makeFile, makeTimeSeries } from '@/__mocks__/cdfNodes';
 import { stubChartLayout } from '@/__mocks__/chartLayout';
 import type { RangePreset } from '@/cdf/chartRange';
-import type { LinkedTimeSeries } from '@/cdf/linkDataset';
-import type { LatestValue, SeriesPoint } from '@/cdf/types';
+import type { LatestValue, LinkedTimeSeries, SeriesPoint } from '@/cdf/types';
 import type { LatestValuesStorage } from '@/cdf/useLatestValuesStorage';
 import type { SeriesStorage } from '@/cdf/useSeriesStorage';
 
@@ -98,6 +97,14 @@ describe(TimeSeriesDetail.name, () => {
     expect(onOpenActivity).toHaveBeenCalledWith('sp.test:act1');
   });
 
+  it('says some related items are not shown when the lists were cut', () => {
+    // Act
+    renderDetail({ truncated: true });
+
+    // Assert
+    expect(screen.getByText(/Some related items are not shown/)).toBeInTheDocument();
+  });
+
   describe('trend', () => {
     beforeEach(() => {
       stubChartLayout();
@@ -168,6 +175,7 @@ function renderDetail(overrides: Partial<LinkedTimeSeries> = {}, extra: ExtraPro
     assets: [],
     activities: [],
     files: [],
+    truncated: false,
     ...overrides,
   };
   return render(

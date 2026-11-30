@@ -1,4 +1,4 @@
-import type { DatapointAggregates, Datapoints } from '@cognite/sdk';
+import type { DatapointAggregates, Datapoints, DatapointsMultiQuery } from '@cognite/sdk';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createSeriesService, type SeriesClient, type SeriesRequest } from './SeriesService';
@@ -6,7 +6,6 @@ import { createSeriesService, type SeriesClient, type SeriesRequest } from './Se
 import { ref } from '@/__mocks__/cdfNodes';
 import { ConcurrencyLimitedTaskRunner } from '@/lib/taskRunner';
 
-type Retrieve = SeriesClient['retrieve'];
 type RetrieveLatest = SeriesClient['retrieveLatest'];
 
 const HOUR = 3_600_000;
@@ -246,16 +245,17 @@ type ClientOptions = {
 };
 
 function makeClient({ latest = LATEST, latestResult, points = [aggregates([{ at: 1_000, average: 1 }])] }: ClientOptions = {}) {
-  const retrieve = vi.fn<Retrieve>(() => Promise.resolve(points));
+  const retrieve = vi.fn<(query: DatapointsMultiQuery) => Promise<Datapoints[] | DatapointAggregates[]>>(() => Promise.resolve(points));
   const retrieveLatest = vi.fn<RetrieveLatest>(() => Promise.resolve(latestResult ?? (latest === null ? [emptyLatest()] : [latestSeries(latest)])));
-  const client: SeriesClient = { retrieve, retrieveLatest };
+  // The SDK's overloaded `retrieve` cannot be faked with one signature; only what the service calls is provided.
+  const client = { retrieve, retrieveLatest } as Partial<SeriesClient> as SeriesClient;
   return { client, retrieve, retrieveLatest };
 }
 
 function makeService(client: SeriesClient) {
   return createSeriesService(client, {
     taskRunner: new ConcurrencyLimitedTaskRunner(2),
-    retry: { retries: 2, baseDelayMs: 1, sleep: () => Promise.resolve() },
+    retry: { retries: 2, baseDelayMs: 1, maxDelayMs: 1, sleep: () => Promise.resolve(), random: () => 1 },
   });
 }
 

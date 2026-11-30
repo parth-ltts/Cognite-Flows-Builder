@@ -130,7 +130,7 @@ describe(TimeSeriesChart.name, () => {
     const { container } = renderChart({ points: [] });
 
     // Assert
-    expect(screen.getByTestId('time-series-chart')).toBeInTheDocument();
+    expect(screen.getByRole('img')).toBeInTheDocument();
     expect(container.querySelector('.recharts-reference-dot')).toBeNull();
   });
 });

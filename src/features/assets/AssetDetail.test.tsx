@@ -5,8 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AssetDetail } from './AssetDetail';
 
 import { makeActivity, makeAsset, makeFile, makeTimeSeries } from '@/__mocks__/cdfNodes';
-import type { LinkedAsset } from '@/cdf/linkDataset';
-import type { LatestValue } from '@/cdf/types';
+import type { LatestValue, LinkedAsset } from '@/cdf/types';
 import type { LatestValuesStorage } from '@/cdf/useLatestValuesStorage';
 import type { AssetsTab } from '@/state/assetsState';
 
@@ -101,6 +100,22 @@ describe(AssetDetail.name, () => {
     expect(screen.getByRole('tab', { name: /Files/ })).toHaveTextContent('1');
   });
 
+  it('says some related items are not shown when the lists were cut', () => {
+    // Act
+    renderDetail({ truncated: true });
+
+    // Assert
+    expect(screen.getByText(/Some related items are not shown/)).toBeInTheDocument();
+  });
+
+  it('says nothing about cut lists when everything is shown', () => {
+    // Act
+    renderDetail({});
+
+    // Assert
+    expect(screen.queryByText(/Some related items are not shown/)).not.toBeInTheDocument();
+  });
+
   it('reports the tab the user picks', async () => {
     // Arrange
     const onTabChange = vi.fn<(tab: AssetsTab) => void>();
@@ -144,7 +159,7 @@ type ExtraProps = {
 };
 
 function detailElement(overrides: Partial<LinkedAsset>, extra: ExtraProps) {
-  const linked: LinkedAsset = { asset: makeAsset('a1', { name: 'Asset a1' }), timeSeries: [], activities: [], files: [], ...overrides };
+  const linked: LinkedAsset = { asset: makeAsset('a1', { name: 'Asset a1' }), timeSeries: [], activities: [], files: [], truncated: false, ...overrides };
   return (
     <AssetDetail
       linked={linked}

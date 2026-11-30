@@ -45,7 +45,7 @@ export function TimeSeriesChart({ points, kind, name, unit, isStep, range, summa
   }, [kind, points]);
 
   return (
-    <div role="img" aria-label={summary} data-testid="time-series-chart">
+    <div role="img" aria-label={summary}>
       <ResponsiveContainer width="100%" height={CHART_HEIGHT}>
         <AreaChart data={points} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} syncWithTicks stroke={GRIDLINE_COLOR} strokeWidth={1} />

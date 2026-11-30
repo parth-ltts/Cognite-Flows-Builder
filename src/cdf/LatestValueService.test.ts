@@ -131,7 +131,7 @@ function makeService(retrieveLatest: RetrieveLatest) {
     { retrieveLatest },
     {
       taskRunner: new ConcurrencyLimitedTaskRunner(4),
-      retry: { retries: 2, baseDelayMs: 1, sleep: () => Promise.resolve() },
+      retry: { retries: 2, baseDelayMs: 1, maxDelayMs: 1, sleep: () => Promise.resolve(), random: () => 1 },
     }
   );
 }

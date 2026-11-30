@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "skills": {
+    "code-quality": {
+      "source": "cognitedata/builder-skills",
+      "commit": "7be219f6409f678944397506927dabb7859436af",
+      "sourceType": "github",
+      "skillPath": "skills/code-quality/SKILL.md",
+      "computedHash": "47c0693bd6b0b41e818ddda7d38932a49c035d2e3259cb49845a2bbcb6ba22f2"
+    },
+    "flows-review-checks": {
+      "source": "cognitedata/builder-skills",
+      "commit": "7be219f6409f678944397506927dabb7859436af",
+      "sourceType": "github",
+      "skillPath": "skills/flows-review-checks/SKILL.md",
+      "computedHash": "9fc428f686fb50106255939e0306fbc85c24e86b61a2551517b547f26900fb26"
+    }
+  }
+}

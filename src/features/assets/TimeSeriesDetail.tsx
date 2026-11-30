@@ -2,13 +2,13 @@ import { SeriesPanel } from './chart/SeriesPanel';
 import { DetailCard } from './DetailCard';
 import { DetailHeader } from './DetailHeader';
 import { DetailSection } from './DetailSection';
-import { timeSeriesName } from './filterItems';
+import { timeSeriesName } from './itemNames';
 import { formatLatest } from './latestCell';
 import { ActivitiesTable, AssetsTable, FilesTable } from './LinkedTables';
+import { TruncationNote } from './TruncationNote';
 
 import type { RangePreset } from '@/cdf/chartRange';
-import type { LinkedTimeSeries } from '@/cdf/linkDataset';
-import type { LatestValue } from '@/cdf/types';
+import type { LatestValue, LinkedTimeSeries } from '@/cdf/types';
 import type { LatestValuesStorage } from '@/cdf/useLatestValuesStorage';
 import type { SeriesStorage } from '@/cdf/useSeriesStorage';
 import { formatText } from '@/lib/format';
@@ -38,9 +38,9 @@ export function TimeSeriesDetail({
   const stepLabel = timeSeries.isStep === null ? '—' : timeSeries.isStep ? 'Yes' : 'No';
 
   return (
-    <DetailCard label={`Details for ${timeSeriesName(linked)}`}>
+    <DetailCard label={`Details for ${timeSeriesName(linked.timeSeries)}`}>
       <DetailHeader
-        title={timeSeriesName(linked)}
+        title={timeSeriesName(linked.timeSeries)}
         externalId={timeSeries.ref.externalId}
         description={timeSeries.description}
         tags={timeSeries.tags}
@@ -52,8 +52,10 @@ export function TimeSeriesDetail({
         ]}
       />
 
+      <TruncationNote truncated={linked.truncated} />
+
       <SeriesPanel
-        name={timeSeriesName(linked)}
+        name={timeSeriesName(linked.timeSeries)}
         unit={timeSeries.sourceUnit}
         valueType={timeSeries.valueType}
         isStep={timeSeries.isStep}

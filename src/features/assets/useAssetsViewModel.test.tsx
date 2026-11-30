@@ -11,84 +11,71 @@ import {
 } from './useAssetsViewModel';
 
 import { makeActivity, makeAsset, makeFile, makeTimeSeries, ref } from '@/__mocks__/cdfNodes';
-import { linkDataset } from '@/cdf/linkDataset';
 import type { SeriesRequest } from '@/cdf/SeriesService';
-import type { CdfDataset, InstanceRef, LatestValue } from '@/cdf/types';
-import type { CdfDatasetStorage } from '@/cdf/useCdfDatasetStorage';
+import type {
+  CdfActivity,
+  CdfAsset,
+  CdfTimeSeries,
+  InstanceRef,
+  LatestValue,
+  LinkedActivity,
+  LinkedAsset,
+  LinkedTimeSeries,
+  Overview,
+} from '@/cdf/types';
+import type { DetailStorage } from '@/cdf/useDetailStorage';
 import type { LatestValuesStorage } from '@/cdf/useLatestValuesStorage';
+import type { ListStorage } from '@/cdf/useListStorage';
+import type { OverviewStorage } from '@/cdf/useOverviewStorage';
 import type { SeriesStorage } from '@/cdf/useSeriesStorage';
 import type { HostApi, HostConnection } from '@/host/hostConnectionContext';
 import { DEFAULT_ASSETS_STATE, type AssetsState } from '@/state/assetsState';
 import { useAssetsState } from '@/state/assetsStateContext';
 import { AssetsStateProvider } from '@/state/AssetsStateProvider';
 
+const OVERVIEW: Overview = {
+  totals: { assets: 1103, timeSeries: 363, activities: 2850, files: 25 },
+  unlinked: { timeSeries: 0, activities: 2, files: 15 },
+};
+
 describe(useAssetsViewModel.name, () => {
-  let storage: CdfDatasetStorage;
-  let latestStorage: LatestValuesStorage;
-  let requestedRefs: InstanceRef[][];
-  let seriesStorage: SeriesStorage;
-  let requestedSeries: Array<Omit<SeriesRequest, 'now'> | null>;
-  let api: HostApi;
-  let connection: HostConnection;
-  let manualTimers: ManualTimers;
-  let wrapper: ComponentType<{ children: ReactNode }>;
+  let h: Harness;
 
   beforeEach(() => {
-    storage = successStorage(makeDataset());
-    latestStorage = { status: 'idle', values: new Map() };
-    requestedRefs = [];
-    seriesStorage = { status: 'idle', data: undefined, isRefreshing: false, refetch: vi.fn() };
-    requestedSeries = [];
-    api = { syncInternalState: vi.fn<HostApi['syncInternalState']>(() => Promise.resolve(true)) };
-    connection = { api };
-    manualTimers = makeManualTimers();
-    wrapper = makeWrapper({
-      getStorage: () => storage,
-      getLatest: (refs) => {
-        requestedRefs.push(refs);
-        return latestStorage;
-      },
-      getSeries: (request) => {
-        requestedSeries.push(request);
-        return seriesStorage;
-      },
-      getConnection: () => connection,
-      timers: manualTimers.timers,
-    });
+    h = makeHarness();
   });
 
-  describe('loading and errors', () => {
-    it('reports loading while the dataset is pending', () => {
+  describe('overview', () => {
+    it('reports loading while the counts are pending', () => {
       // Arrange
-      storage = { status: 'pending', data: undefined, error: null, refetch: vi.fn() };
+      h.overview = { status: 'pending', data: undefined, error: null, refetch: vi.fn() };
 
       // Act
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Assert
       expect(result.current.status).toBe('loading');
-      expect(result.current.assets).toEqual([]);
       expect(result.current.totals).toBeNull();
+      expect(result.current.unlinked).toBeNull();
     });
 
-    it('exposes sorted assets, totals and unlinked counts once loaded', () => {
+    it('exposes the totals and the not-linked counts once loaded', () => {
       // Act
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Assert
       expect(result.current.status).toBe('ready');
-      expect(result.current.assets.map(({ asset }) => asset.name)).toEqual(['Alpha pump', 'Beta valve']);
-      expect(result.current.totals).toEqual({ assets: 2, timeSeries: 3, activities: 2, files: 1 });
-      expect(result.current.unlinked).toEqual({ timeSeries: 1, activities: 1, files: 0 });
+      expect(result.current.totals).toEqual(OVERVIEW.totals);
+      expect(result.current.unlinked).toEqual(OVERVIEW.unlinked);
     });
 
     it('reports the error message and retries through the storage', () => {
       // Arrange
       const refetch = vi.fn();
-      storage = { status: 'error', data: undefined, error: new Error('Forbidden'), refetch };
+      h.overview = { status: 'error', data: undefined, error: new Error('Forbidden'), refetch };
 
       // Act
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
       act(() => result.current.retry());
 
       // Assert
@@ -99,95 +86,95 @@ describe(useAssetsViewModel.name, () => {
 
     it('falls back to a generic message for non-Error failures', () => {
       // Arrange
-      storage = { status: 'error', data: undefined, error: { status: 500 }, refetch: vi.fn() };
+      h.overview = { status: 'error', data: undefined, error: { status: 500 }, refetch: vi.fn() };
 
       // Act
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Assert
       expect(result.current.errorMessage).toBe('Failed to load data from CDF.');
     });
   });
 
-  describe('views and lists', () => {
-    it('lists only the items of the current view', () => {
+  describe('lists', () => {
+    it('only the list of the current view is active', () => {
       // Act
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Assert
-      expect(result.current.view).toBe('assets');
-      expect(result.current.assets).toHaveLength(2);
-      expect(result.current.timeSeries).toEqual([]);
-      expect(result.current.activities).toEqual([]);
+      expect(last(h.listCalls.assets)).toEqual({ search: '', enabled: true });
+      expect(last(h.listCalls.timeSeries)).toEqual({ search: '', enabled: false });
+      expect(last(h.listCalls.activities)).toEqual({ search: '', enabled: false });
     });
 
-    it('lists every time series, including those without an asset, sorted by name', () => {
+    it('hands the lists to the screen as the storage returns them', () => {
       // Arrange
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      h.assets = list([makeAsset('a1')], { canLoadMore: true });
+
+      // Act
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
+
+      // Assert
+      expect(result.current.assets).toBe(h.assets);
+      expect(result.current.timeSeries).toBe(h.timeSeries);
+      expect(result.current.activities).toBe(h.activities);
+    });
+
+    it('switching view activates that list and clears the search', () => {
+      // Arrange
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
+      act(() => result.current.setSearch('pump'));
 
       // Act
       act(() => result.current.setView('timeSeries'));
 
       // Assert
-      expect(result.current.timeSeries.map(({ timeSeries }) => timeSeries.name)).toEqual(['Flow', 'Orphan', 'Pressure']);
-      expect(result.current.assets).toEqual([]);
-    });
-
-    it('lists every activity, including those without an asset, sorted by name', () => {
-      // Arrange
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
-
-      // Act
-      act(() => result.current.setView('activities'));
-
-      // Assert
-      expect(result.current.activities.map(({ activity }) => activity.name)).toEqual(['Inspection', 'Standalone']);
-    });
-
-    it('filters the current list by search and clears the search when the view changes', () => {
-      // Arrange
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
-      act(() => result.current.setView('timeSeries'));
-
-      // Act
-      act(() => result.current.setSearch('press'));
-      const filtered = result.current.timeSeries.map(({ timeSeries }) => timeSeries.name);
-      act(() => result.current.setView('activities'));
-
-      // Assert
-      expect(filtered).toEqual(['Pressure']);
+      expect(result.current.view).toBe('timeSeries');
       expect(result.current.search).toBe('');
-      expect(result.current.activities).toHaveLength(2);
+      expect(last(h.listCalls.timeSeries)).toEqual({ search: '', enabled: true });
+      expect(last(h.listCalls.assets)).toEqual({ search: '', enabled: false });
+    });
+
+    it('passes the search to the active list, so the server does the searching', () => {
+      // Arrange
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
+      act(() => result.current.setView('activities'));
+
+      // Act
+      act(() => result.current.setSearch('inspection'));
+
+      // Assert
+      expect(result.current.search).toBe('inspection');
+      expect(last(h.listCalls.activities)).toEqual({ search: 'inspection', enabled: true });
     });
   });
 
   describe('selection and navigation', () => {
-    it('selects an item in the current view without changing the view', () => {
+    it('selecting an asset loads its detail, in the assets view only', () => {
       // Arrange
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Act
       act(() => result.current.selectAsset('sp.test:a1'));
 
       // Assert
-      expect(result.current.view).toBe('assets');
-      expect(result.current.selectedAsset?.asset.name).toBe('Alpha pump');
-      expect(result.current.selectedTimeSeries).toBeNull();
+      expect(result.current.selectedAssetKey).toBe('sp.test:a1');
+      expect(last(h.detailCalls.asset)).toBe('sp.test:a1');
+      expect(last(h.detailCalls.timeSeries)).toBeNull();
+      expect(last(h.detailCalls.activity)).toBeNull();
     });
 
-    it('selects a time series and an activity in their own views', () => {
+    it('a selection made in another view does not load until that view is open', () => {
       // Arrange
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Act
-      act(() => result.current.setView('timeSeries'));
       act(() => result.current.selectTimeSeries('sp.test:ts1'));
-      act(() => result.current.setView('activities'));
-      act(() => result.current.selectActivity('sp.test:act1'));
 
       // Assert
-      expect(result.current.selectedActivity?.activity.name).toBe('Inspection');
-      expect(result.current.selectedTimeSeries?.timeSeries.name).toBe('Pressure');
+      expect(last(h.detailCalls.timeSeries)).toBeNull();
+      act(() => result.current.setView('timeSeries'));
+      expect(last(h.detailCalls.timeSeries)).toBe('sp.test:ts1');
     });
 
     it.each([
@@ -196,7 +183,7 @@ describe(useAssetsViewModel.name, () => {
       ['activity', 'sp.test:act1', 'activities'],
     ] as const)('opens a linked %s in its own view, selected, with the search cleared', (kind, key, expectedView) => {
       // Arrange
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
       act(() => result.current.setSearch('something'));
 
       // Act
@@ -209,12 +196,24 @@ describe(useAssetsViewModel.name, () => {
       // Assert
       expect(result.current.view).toBe(expectedView);
       expect(result.current.search).toBe('');
-      expect(result.current.selectedAsset?.asset.key ?? result.current.selectedTimeSeries?.timeSeries.key ?? result.current.selectedActivity?.activity.key).toBe(key);
+      const loaded = { asset: h.detailCalls.asset, timeSeries: h.detailCalls.timeSeries, activity: h.detailCalls.activity }[kind];
+      expect(last(loaded)).toBe(key);
     });
 
-    it('keeps the selected asset tab', () => {
+    it('exposes the detail of the selected item as the storage returns it', () => {
       // Arrange
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      h.assetDetail = detail<LinkedAsset>('ready', linkedAsset());
+
+      // Act
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
+
+      // Assert
+      expect(result.current.selectedAsset).toBe(h.assetDetail);
+    });
+
+    it('keeps the selected tab', () => {
+      // Arrange
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Act
       act(() => result.current.setTab('files'));
@@ -222,95 +221,83 @@ describe(useAssetsViewModel.name, () => {
       // Assert
       expect(result.current.tab).toBe('files');
     });
-
-    it('shows nothing selected when the stored key no longer exists', () => {
-      // Arrange
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
-
-      // Act
-      act(() => result.current.selectAsset('sp.test:gone'));
-
-      // Assert
-      expect(result.current.selectedAsset).toBeNull();
-    });
   });
 
   describe('latest values', () => {
     it('asks for the latest values of the selected asset’s time series on the time series tab', () => {
       // Arrange
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      h.assetDetail = detail<LinkedAsset>('ready', linkedAsset({ timeSeries: [makeTimeSeries('ts1'), makeTimeSeries('ts2')] }));
 
       // Act
-      act(() => result.current.selectAsset('sp.test:a1'));
+      renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Assert
-      expect(lastRefs()).toEqual([ref('ts1'), ref('ts2')]);
+      expect(h.lastRefs()).toEqual([ref('ts1'), ref('ts2')]);
     });
 
-    it('does not ask for latest values when the asset tab does not show time series', () => {
+    it('does not ask when the asset tab does not show time series', () => {
       // Arrange
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      h.assetDetail = detail<LinkedAsset>('ready', linkedAsset({ timeSeries: [makeTimeSeries('ts1')] }));
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Act
-      act(() => {
-        result.current.selectAsset('sp.test:a1');
-        result.current.setTab('files');
-      });
+      act(() => result.current.setTab('files'));
 
       // Assert
-      expect(lastRefs()).toEqual([]);
+      expect(h.lastRefs()).toEqual([]);
     });
 
-    it('asks for the latest value of the selected time series', () => {
+    it('asks for the latest value of the selected time series in the time series view', () => {
       // Arrange
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      h.timeSeriesDetail = detail<LinkedTimeSeries>('ready', linkedTimeSeries(makeTimeSeries('ts2')));
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Act
-      act(() => result.current.openTimeSeries('sp.test:ts2'));
+      act(() => result.current.setView('timeSeries'));
 
       // Assert
-      expect(lastRefs()).toEqual([ref('ts2')]);
+      expect(h.lastRefs()).toEqual([ref('ts2')]);
     });
 
     it('asks for the latest values of the time series an activity is related to', () => {
       // Arrange
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      h.activityDetail = detail<LinkedActivity>('ready', linkedActivity({ timeSeries: [makeTimeSeries('ts1')] }));
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Act
-      act(() => result.current.openActivity('sp.test:act1'));
+      act(() => result.current.setView('activities'));
 
       // Assert
-      expect(lastRefs()).toEqual([ref('ts1')]);
+      expect(h.lastRefs()).toEqual([ref('ts1')]);
     });
 
-    it('asks for nothing when no item is selected', () => {
+    it('asks for nothing while no detail has loaded', () => {
       // Act
-      renderHook(() => useAssetsViewModel(), { wrapper });
+      renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Assert
-      expect(lastRefs()).toEqual([]);
+      expect(h.lastRefs()).toEqual([]);
     });
 
     it('limits how many time series are looked up at once', () => {
       // Arrange
-      const many = Array.from({ length: MAX_LATEST_REFS + 50 }, (_, index) => makeTimeSeries(`m${index}`, { assets: [ref('big')] }));
-      storage = successStorage({ ...makeDataset(), assets: [makeAsset('big', { name: 'Big' })], timeSeries: many });
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      const many = Array.from({ length: MAX_LATEST_REFS + 50 }, (_, index) => makeTimeSeries(`m${index}`));
+      h.assetDetail = detail<LinkedAsset>('ready', linkedAsset({ timeSeries: many }));
 
       // Act
-      act(() => result.current.selectAsset('sp.test:big'));
+      renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Assert
-      expect(lastRefs()).toHaveLength(MAX_LATEST_REFS);
+      expect(h.lastRefs()).toHaveLength(MAX_LATEST_REFS);
     });
 
     it('exposes the latest values and their status from the storage', () => {
       // Arrange
       const values = new Map<string, LatestValue>([['sp.test:ts1', { timestamp: 1_000, value: 7 }]]);
-      latestStorage = { status: 'success', values };
+      h.latest = { status: 'success', values };
 
       // Act
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Assert
       expect(result.current.latest).toBe(values);
@@ -319,135 +306,115 @@ describe(useAssetsViewModel.name, () => {
   });
 
   describe('time series chart', () => {
-    it('does not request a series until a time series is selected', () => {
+    it('does not request a series until a time series has loaded in the time series view', () => {
       // Act
-      renderHook(() => useAssetsViewModel(), { wrapper });
+      renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Assert
-      expect(lastSeriesRequest()).toBeNull();
-    });
-
-    it('does not request a series for a time series selected outside the time series view', () => {
-      // Arrange
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
-
-      // Act
-      act(() => result.current.selectTimeSeries('sp.test:ts1'));
-
-      // Assert
-      expect(lastSeriesRequest()).toBeNull();
+      expect(h.lastSeriesRequest()).toBeNull();
     });
 
     it('requests the selected time series over the default range of 24 hours', () => {
       // Arrange
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      h.timeSeriesDetail = detail<LinkedTimeSeries>('ready', linkedTimeSeries(makeTimeSeries('ts1', { valueType: 'numeric', isStep: false })));
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Act
-      act(() => result.current.openTimeSeries('sp.test:ts1'));
+      act(() => result.current.setView('timeSeries'));
 
       // Assert
       expect(result.current.range).toBe('24h');
-      expect(lastSeriesRequest()).toEqual({ ref: ref('ts1'), valueType: 'numeric', isStep: false, range: '24h' });
+      expect(h.lastSeriesRequest()).toEqual({ ref: ref('ts1'), valueType: 'numeric', isStep: false, range: '24h' });
     });
 
     it('passes the value type and step flag of the time series', () => {
       // Arrange
-      storage = successStorage({
-        ...makeDataset(),
-        timeSeries: [makeTimeSeries('ts-state', { name: 'Pump state', valueType: 'state', isStep: true })],
-      });
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      h.timeSeriesDetail = detail<LinkedTimeSeries>('ready', linkedTimeSeries(makeTimeSeries('ts-state', { valueType: 'state', isStep: true })));
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Act
-      act(() => result.current.openTimeSeries('sp.test:ts-state'));
+      act(() => result.current.setView('timeSeries'));
 
       // Assert
-      expect(lastSeriesRequest()).toMatchObject({ valueType: 'state', isStep: true });
+      expect(h.lastSeriesRequest()).toMatchObject({ valueType: 'state', isStep: true });
     });
 
     it('requests the series again for the range the user picks and syncs it to the host', () => {
       // Arrange
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      h.timeSeriesDetail = detail<LinkedTimeSeries>('ready', linkedTimeSeries(makeTimeSeries('ts1')));
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
       act(() => result.current.openTimeSeries('sp.test:ts1'));
 
       // Act
       act(() => result.current.setRange('7d'));
-      act(() => manualTimers.flush());
+      act(() => h.manualTimers.flush());
 
       // Assert
       expect(result.current.range).toBe('7d');
-      expect(lastSeriesRequest()).toMatchObject({ range: '7d' });
-      expect(api.syncInternalState).toHaveBeenLastCalledWith(
+      expect(h.lastSeriesRequest()).toMatchObject({ range: '7d' });
+      expect(h.api.syncInternalState).toHaveBeenLastCalledWith(
         stateJson({ view: 'timeSeries', selectedTimeSeriesKey: 'sp.test:ts1', range: '7d' })
       );
     });
 
     it('exposes the series storage to the screen', () => {
       // Arrange
-      seriesStorage = {
-        status: 'success',
-        data: { kind: 'numeric', points: [{ timestamp: 1_000, value: 2, label: null }], windowEnd: 1_000 },
-        isRefreshing: true,
-        refetch: vi.fn(),
-      };
+      h.series = { status: 'success', data: { kind: 'numeric', points: [], windowEnd: null }, isRefreshing: true, refetch: vi.fn() };
 
       // Act
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Assert
-      expect(result.current.series).toBe(seriesStorage);
+      expect(result.current.series).toBe(h.series);
     });
   });
 
   describe('host state', () => {
-    it('filters assets by search and syncs the new state to the host', async () => {
+    it('syncs the search to the host once it settles', () => {
       // Arrange
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Act
       act(() => result.current.setSearch('valve'));
-      act(() => manualTimers.flush());
+      act(() => h.manualTimers.flush());
 
       // Assert
-      await waitFor(() => expect(result.current.assets.map(({ asset }) => asset.name)).toEqual(['Beta valve']));
-      expect(api.syncInternalState).toHaveBeenCalledWith(stateJson({ search: 'valve' }));
+      expect(h.api.syncInternalState).toHaveBeenCalledWith(stateJson({ search: 'valve' }));
     });
 
     it('keeps both changes when two updates happen in the same tick', () => {
       // Arrange
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Act
       act(() => {
         result.current.selectAsset('sp.test:a1');
         result.current.setTab('files');
       });
-      act(() => manualTimers.flush());
+      act(() => h.manualTimers.flush());
 
       // Assert
-      expect(result.current.selectedAsset?.asset.name).toBe('Alpha pump');
+      expect(result.current.selectedAssetKey).toBe('sp.test:a1');
       expect(result.current.tab).toBe('files');
-      expect(api.syncInternalState).toHaveBeenCalledTimes(1);
-      expect(api.syncInternalState).toHaveBeenCalledWith(stateJson({ selectedAssetKey: 'sp.test:a1', tab: 'files' }));
+      expect(h.api.syncInternalState).toHaveBeenCalledTimes(1);
+      expect(h.api.syncInternalState).toHaveBeenCalledWith(stateJson({ selectedAssetKey: 'sp.test:a1', tab: 'files' }));
     });
 
     it('syncs the view and selection when navigating to a linked item', () => {
       // Arrange
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Act
       act(() => result.current.openTimeSeries('sp.test:ts2'));
-      act(() => manualTimers.flush());
+      act(() => h.manualTimers.flush());
 
       // Assert
-      expect(api.syncInternalState).toHaveBeenCalledWith(
-        stateJson({ view: 'timeSeries', selectedTimeSeriesKey: 'sp.test:ts2' })
-      );
+      expect(h.api.syncInternalState).toHaveBeenCalledWith(stateJson({ view: 'timeSeries', selectedTimeSeriesKey: 'sp.test:ts2' }));
     });
 
-    it('syncs to the host once, with the latest state, after a burst of changes', () => {
+    it('syncs once, with the latest state, after a burst of changes', () => {
       // Arrange
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Act
       act(() => {
@@ -457,11 +424,11 @@ describe(useAssetsViewModel.name, () => {
       });
 
       // Assert
-      expect(api.syncInternalState).not.toHaveBeenCalled();
+      expect(h.api.syncInternalState).not.toHaveBeenCalled();
       expect(result.current.search).toBe('val');
-      act(() => manualTimers.flush());
-      expect(api.syncInternalState).toHaveBeenCalledTimes(1);
-      expect(api.syncInternalState).toHaveBeenCalledWith(stateJson({ search: 'val' }));
+      act(() => h.manualTimers.flush());
+      expect(h.api.syncInternalState).toHaveBeenCalledTimes(1);
+      expect(h.api.syncInternalState).toHaveBeenCalledWith(stateJson({ search: 'val' }));
     });
 
     it('restores the whole state from the host initialState', async () => {
@@ -475,109 +442,213 @@ describe(useAssetsViewModel.name, () => {
         range: '90d',
         search: 'insp',
       };
-      connection = { api, initialState: JSON.stringify(saved) };
+      h.connection = { api: h.api, initialState: JSON.stringify(saved) };
 
       // Act
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Assert
-      await waitFor(() => expect(result.current.selectedActivity?.activity.name).toBe('Inspection'));
-      expect(result.current.view).toBe('activities');
-      expect(result.current.selectedAsset?.asset.name).toBe('Beta valve');
-      expect(result.current.selectedTimeSeries?.timeSeries.name).toBe('Pressure');
+      await waitFor(() => expect(result.current.view).toBe('activities'));
+      expect(result.current.selectedActivityKey).toBe('sp.test:act1');
+      expect(result.current.selectedAssetKey).toBe('sp.test:a2');
+      expect(result.current.selectedTimeSeriesKey).toBe('sp.test:ts1');
       expect(result.current.tab).toBe('activities');
       expect(result.current.range).toBe('90d');
       expect(result.current.search).toBe('insp');
+      expect(last(h.detailCalls.activity)).toBe('sp.test:act1');
     });
 
     it('does not overwrite a change the user made before the initialState arrived', () => {
       // Arrange
-      const { result, rerender } = renderHook(() => useAssetsViewModel(), { wrapper });
+      const { result, rerender } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
       act(() => result.current.setSearch('alpha'));
 
       // Act
-      connection = { api, initialState: stateJson({ selectedAssetKey: 'sp.test:a2', tab: 'files', search: 'beta' }) };
+      h.connection = { api: h.api, initialState: stateJson({ selectedAssetKey: 'sp.test:a2', tab: 'files', search: 'beta' }) };
       rerender();
 
       // Assert
       expect(result.current.search).toBe('alpha');
-      expect(result.current.selectedAsset).toBeNull();
+      expect(result.current.selectedAssetKey).toBeNull();
       expect(result.current.tab).toBe('timeSeries');
     });
 
     it('ignores an invalid initialState', async () => {
       // Arrange
-      connection = { api, initialState: '{not json' };
+      h.connection = { api: h.api, initialState: '{not json' };
 
       // Act
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Assert
       await waitFor(() => expect(result.current.status).toBe('ready'));
       expect(result.current.search).toBe('');
-      expect(result.current.selectedAsset).toBeNull();
+      expect(result.current.selectedAssetKey).toBeNull();
     });
 
-    it('works without a host connection', async () => {
+    it('works without a host connection', () => {
       // Arrange
-      connection = { api: null };
-      const { result } = renderHook(() => useAssetsViewModel(), { wrapper });
+      h.connection = { api: null };
+      const { result } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
 
       // Act
       act(() => result.current.setSearch('alpha'));
-      act(() => manualTimers.flush());
+      act(() => h.manualTimers.flush());
 
       // Assert
-      await waitFor(() => expect(result.current.assets).toHaveLength(1));
+      expect(result.current.search).toBe('alpha');
     });
 
     it('does not sync a pending change after unmount', () => {
       // Arrange
-      const { result, unmount } = renderHook(() => useAssetsViewModel(), { wrapper });
+      const { result, unmount } = renderHook(() => useAssetsViewModel(), { wrapper: h.wrapper });
       act(() => result.current.setSearch('alpha'));
 
       // Act
       unmount();
-      manualTimers.flush();
+      h.manualTimers.flush();
 
       // Assert
-      expect(api.syncInternalState).not.toHaveBeenCalled();
+      expect(h.api.syncInternalState).not.toHaveBeenCalled();
     });
   });
-
-  function lastRefs(): InstanceRef[] {
-    return requestedRefs[requestedRefs.length - 1] ?? [];
-  }
-
-  function lastSeriesRequest(): Omit<SeriesRequest, 'now'> | null {
-    return requestedSeries[requestedSeries.length - 1] ?? null;
-  }
 });
 
 type ManualTimers = { timers: Timers; flush: () => void };
 
-function stateJson(patch: Partial<AssetsState>): string {
-  return JSON.stringify({ ...DEFAULT_ASSETS_STATE, ...patch });
+type ListCall = { search: string; enabled: boolean };
+
+type Harness = {
+  overview: OverviewStorage;
+  assets: ListStorage<CdfAsset>;
+  timeSeries: ListStorage<CdfTimeSeries>;
+  activities: ListStorage<CdfActivity>;
+  assetDetail: DetailStorage<LinkedAsset>;
+  timeSeriesDetail: DetailStorage<LinkedTimeSeries>;
+  activityDetail: DetailStorage<LinkedActivity>;
+  latest: LatestValuesStorage;
+  series: SeriesStorage;
+  api: HostApi;
+  connection: HostConnection;
+  manualTimers: ManualTimers;
+  listCalls: { assets: ListCall[]; timeSeries: ListCall[]; activities: ListCall[] };
+  detailCalls: { asset: Array<string | null>; timeSeries: Array<string | null>; activity: Array<string | null> };
+  refsAsked: InstanceRef[][];
+  seriesAsked: Array<Omit<SeriesRequest, 'now'> | null>;
+  lastRefs: () => InstanceRef[];
+  lastSeriesRequest: () => Omit<SeriesRequest, 'now'> | null;
+  wrapper: ComponentType<{ children: ReactNode }>;
+};
+
+/** Everything the view model takes from its context, with spies that record how it was called. */
+function makeHarness(): Harness {
+  const manualTimers = makeManualTimers();
+  const h: Harness = {
+    overview: { status: 'success', data: OVERVIEW, error: null, refetch: vi.fn() },
+    assets: list<CdfAsset>([]),
+    timeSeries: list<CdfTimeSeries>([]),
+    activities: list<CdfActivity>([]),
+    assetDetail: detail<LinkedAsset>('idle', null),
+    timeSeriesDetail: detail<LinkedTimeSeries>('idle', null),
+    activityDetail: detail<LinkedActivity>('idle', null),
+    latest: { status: 'idle', values: new Map() },
+    series: { status: 'idle', data: undefined, isRefreshing: false, refetch: vi.fn() },
+    api: { syncInternalState: vi.fn<HostApi['syncInternalState']>(() => Promise.resolve(true)) },
+    connection: { api: null },
+    manualTimers,
+    listCalls: { assets: [], timeSeries: [], activities: [] },
+    detailCalls: { asset: [], timeSeries: [], activity: [] },
+    refsAsked: [],
+    seriesAsked: [],
+    lastRefs: () => last(h.refsAsked) ?? [],
+    lastSeriesRequest: () => last(h.seriesAsked) ?? null,
+    wrapper: ({ children }) => children,
+  };
+  h.connection = { api: h.api };
+
+  const deps: AssetsViewModelContextType = {
+    useOverviewStorage: () => h.overview,
+    useAssetsListStorage: (search, enabled) => {
+      h.listCalls.assets.push({ search, enabled });
+      return h.assets;
+    },
+    useTimeSeriesListStorage: (search, enabled) => {
+      h.listCalls.timeSeries.push({ search, enabled });
+      return h.timeSeries;
+    },
+    useActivitiesListStorage: (search, enabled) => {
+      h.listCalls.activities.push({ search, enabled });
+      return h.activities;
+    },
+    useAssetDetail: (key) => {
+      h.detailCalls.asset.push(key);
+      return h.assetDetail;
+    },
+    useTimeSeriesDetail: (key) => {
+      h.detailCalls.timeSeries.push(key);
+      return h.timeSeriesDetail;
+    },
+    useActivityDetail: (key) => {
+      h.detailCalls.activity.push(key);
+      return h.activityDetail;
+    },
+    useLatestValuesStorage: (refs) => {
+      h.refsAsked.push(refs);
+      return h.latest;
+    },
+    useSeriesStorage: (request) => {
+      h.seriesAsked.push(request);
+      return h.series;
+    },
+    useAssetsState,
+    useHostConnection: () => h.connection,
+    timers: manualTimers.timers,
+  };
+
+  h.wrapper = function Wrapper({ children }: { children: ReactNode }) {
+    return (
+      <AssetsStateProvider>
+        <AssetsViewModelContext.Provider value={deps}>{children}</AssetsViewModelContext.Provider>
+      </AssetsStateProvider>
+    );
+  };
+  return h;
 }
 
-function makeDataset(): CdfDataset {
+function list<T>(items: T[], overrides: Partial<ListStorage<T>> = {}): ListStorage<T> {
   return {
-    assets: [makeAsset('a2', { name: 'Beta valve' }), makeAsset('a1', { name: 'Alpha pump' })],
-    timeSeries: [
-      makeTimeSeries('ts1', { name: 'Pressure', assets: [ref('a1')] }),
-      makeTimeSeries('ts2', { name: 'Flow', assets: [ref('a1')] }),
-      makeTimeSeries('ts-orphan', { name: 'Orphan' }),
-    ],
-    activities: [
-      makeActivity('act1', { name: 'Inspection', assets: [ref('a2')], timeSeries: [ref('ts1')] }),
-      makeActivity('act-orphan', { name: 'Standalone' }),
-    ],
-    files: [makeFile('f1', { assets: [ref('a1')] })],
+    status: 'ready',
+    items,
+    canLoadMore: false,
+    isLoadingMore: false,
+    isRefreshing: false,
+    limited: false,
+    loadMore: vi.fn(),
+    retry: vi.fn(),
+    ...overrides,
   };
 }
 
-function successStorage(dataset: CdfDataset): CdfDatasetStorage {
-  return { status: 'success', data: linkDataset(dataset), error: null, refetch: vi.fn() };
+function detail<T>(status: DetailStorage<T>['status'], data: T | null): DetailStorage<T> {
+  return { status, data, refetch: vi.fn() };
+}
+
+function linkedAsset(overrides: Partial<LinkedAsset> = {}): LinkedAsset {
+  return { asset: makeAsset('a1', { name: 'Alpha pump' }), timeSeries: [], activities: [makeActivity('act1')], files: [makeFile('f1')], truncated: false, ...overrides };
+}
+
+function linkedTimeSeries(timeSeries: CdfTimeSeries): LinkedTimeSeries {
+  return { timeSeries, assets: [], activities: [], files: [], truncated: false };
+}
+
+function linkedActivity(overrides: Partial<LinkedActivity> = {}): LinkedActivity {
+  return { activity: makeActivity('act1'), assets: [], timeSeries: [], files: [], truncated: false, ...overrides };
+}
+
+const last = <T,>(items: T[]): T | undefined => items[items.length - 1];
+
+function stateJson(patch: Partial<AssetsState>): string {
+  return JSON.stringify({ ...DEFAULT_ASSETS_STATE, ...patch });
 }
 
 /** Timers that only fire when the test calls `flush`, so debouncing is deterministic. */
@@ -600,31 +671,5 @@ function makeManualTimers(): ManualTimers {
       pending.clear();
       callbacks.forEach((callback) => callback());
     },
-  };
-}
-
-type WrapperOptions = {
-  getStorage: () => CdfDatasetStorage;
-  getLatest: (refs: InstanceRef[]) => LatestValuesStorage;
-  getSeries: (request: Omit<SeriesRequest, 'now'> | null) => SeriesStorage;
-  getConnection: () => HostConnection;
-  timers: Timers;
-};
-
-function makeWrapper({ getStorage, getLatest, getSeries, getConnection, timers }: WrapperOptions) {
-  const deps: AssetsViewModelContextType = {
-    useCdfDatasetStorage: getStorage,
-    useLatestValuesStorage: getLatest,
-    useSeriesStorage: getSeries,
-    useAssetsState,
-    useHostConnection: () => getConnection(),
-    timers,
-  };
-  return function Wrapper({ children }: { children: ReactNode }) {
-    return (
-      <AssetsStateProvider>
-        <AssetsViewModelContext.Provider value={deps}>{children}</AssetsViewModelContext.Provider>
-      </AssetsStateProvider>
-    );
   };
 }
