@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 780" width="1200" height="780" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="780" fill="#f8fafc"/>
+  <text x="600" y="42" text-anchor="middle" font-size="26" font-weight="700" fill="#0f172a">Building a Cognite Flows custom app</text>
+  <text x="600" y="68" text-anchor="middle" font-size="14" fill="#475569">Delivery steps (top) and runtime architecture (bottom)</text>
+
+  <!-- Section 1 -->
+  <text x="30" y="108" font-size="16" font-weight="700" fill="#1d4ed8">1. Delivery steps</text>
+
+  <g font-size="13" text-anchor="middle">
+    <rect x="30" y="125" width="150" height="150" rx="10" fill="#dbeafe" stroke="#2563eb"/>
+    <text x="105" y="150" font-weight="700" fill="#1e3a8a">1 Brief</text>
+    <text x="105" y="172" fill="#1e293b">flows-app-brief</text>
+    <text x="105" y="196" fill="#334155">App-Brief.md</text>
+    <text x="105" y="214" fill="#334155">SPEC.md</text>
+    <text x="105" y="236" fill="#334155">user, tasks, data</text>
+
+    <rect x="195" y="125" width="150" height="150" rx="10" fill="#dbeafe" stroke="#2563eb"/>
+    <text x="270" y="150" font-weight="700" fill="#1e3a8a">2 Scaffold</text>
+    <text x="270" y="172" fill="#1e293b">start-flows-app</text>
+    <text x="270" y="196" fill="#334155">Vite + React + TS</text>
+    <text x="270" y="214" fill="#334155">Aura, Tailwind</text>
+    <text x="270" y="236" fill="#334155">fusionOpenPlugin</text>
+
+    <rect x="360" y="125" width="150" height="150" rx="10" fill="#dbeafe" stroke="#2563eb"/>
+    <text x="435" y="150" font-weight="700" fill="#1e3a8a">3 Auth and host</text>
+    <text x="435" y="172" fill="#1e293b">setup-flows-auth</text>
+    <text x="435" y="196" fill="#334155">connectToHostApp</text>
+    <text x="435" y="214" fill="#334155">CogniteSdkProvider</text>
+    <text x="435" y="236" fill="#334155">startup states</text>
+
+    <rect x="525" y="125" width="150" height="150" rx="10" fill="#dbeafe" stroke="#2563eb"/>
+    <text x="600" y="150" font-weight="700" fill="#1e3a8a">4 Build</text>
+    <text x="600" y="172" fill="#1e293b">tests first</text>
+    <text x="600" y="196" fill="#334155">services + mappers</text>
+    <text x="600" y="214" fill="#334155">view models</text>
+    <text x="600" y="236" fill="#334155">Aura UI, host state</text>
+
+    <rect x="690" y="125" width="150" height="150" rx="10" fill="#fef3c7" stroke="#d97706"/>
+    <text x="765" y="150" font-weight="700" fill="#78350f">5 Code review</text>
+    <text x="765" y="172" fill="#1e293b">flows-code-review</text>
+    <text x="765" y="196" fill="#334155">fix Must / Should</text>
+    <text x="765" y="214" fill="#334155">re-run until</text>
+    <text x="765" y="236" font-weight="700" fill="#78350f">Must Fix open: 0</text>
+
+    <rect x="855" y="125" width="150" height="150" rx="10" fill="#fef3c7" stroke="#d97706"/>
+    <text x="930" y="150" font-weight="700" fill="#78350f">6 Design review</text>
+    <text x="930" y="172" fill="#1e293b">flows-design-review</text>
+    <text x="930" y="196" fill="#334155">walk each task</text>
+    <text x="930" y="214" fill="#334155">score 10 questions</text>
+    <text x="930" y="236" font-weight="700" fill="#78350f">average 3.8 or more</text>
+
+    <rect x="1020" y="125" width="150" height="150" rx="10" fill="#dcfce7" stroke="#16a34a"/>
+    <text x="1095" y="150" font-weight="700" fill="#14532d">7 Submit</text>
+    <text x="1095" y="172" fill="#1e293b">flows-external-</text>
+    <text x="1095" y="188" fill="#1e293b">app-submit</text>
+    <text x="1095" y="212" fill="#334155">commit first</text>
+    <text x="1095" y="230" fill="#334155">publish to Fusion</text>
+  </g>
+  <g stroke="#475569" stroke-width="2" marker-end="url(#arrow)">
+    <line x1="180" y1="200" x2="195" y2="200"/>
+    <line x1="345" y1="200" x2="360" y2="200"/>
+    <line x1="510" y1="200" x2="525" y2="200"/>
+    <line x1="675" y1="200" x2="690" y2="200"/>
+    <line x1="840" y1="200" x2="855" y2="200"/>
+    <line x1="1005" y1="200" x2="1020" y2="200"/>
+  </g>
+  <!-- loop back from review to build -->
+  <path d="M765,275 L765,305 L600,305 L600,277" fill="none" stroke="#d97706" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+  <text x="682" y="321" text-anchor="middle" font-size="12" fill="#78350f">fix findings, then re-review</text>
+
+  <!-- Section 2 -->
+  <text x="30" y="372" font-size="16" font-weight="700" fill="#1d4ed8">2. Runtime architecture (inside Cognite Fusion)</text>
+
+  <rect x="30" y="388" width="1140" height="360" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-dasharray="6 4"/>
+  <text x="50" y="412" font-size="13" fill="#475569">Fusion host page (app runs in an iframe and talks to the host through @cognite/app-sdk)</text>
+
+  <g font-size="13" text-anchor="middle">
+    <rect x="50" y="440" width="170" height="130" rx="10" fill="#ede9fe" stroke="#7c3aed"/>
+    <text x="135" y="466" font-weight="700" fill="#4c1d95">Fusion host</text>
+    <text x="135" y="490" fill="#334155">URL and navigation</text>
+    <text x="135" y="508" fill="#334155">access token</text>
+    <text x="135" y="526" fill="#334155">project, base URL</text>
+    <text x="135" y="544" fill="#334155">initialState string</text>
+
+    <rect x="250" y="440" width="170" height="130" rx="10" fill="#dbeafe" stroke="#2563eb"/>
+    <text x="335" y="466" font-weight="700" fill="#1e3a8a">App shell</text>
+    <text x="335" y="490" fill="#334155">main.tsx, App.tsx</text>
+    <text x="335" y="508" fill="#334155">connectToHostApp</text>
+    <text x="335" y="526" fill="#334155">CogniteSdkProvider</text>
+    <text x="335" y="544" fill="#334155">QueryClient</text>
+
+    <rect x="450" y="440" width="170" height="130" rx="10" fill="#dbeafe" stroke="#2563eb"/>
+    <text x="535" y="466" font-weight="700" fill="#1e3a8a">View</text>
+    <text x="535" y="490" fill="#334155">Aura components</text>
+    <text x="535" y="508" fill="#334155">render only</text>
+    <text x="535" y="526" fill="#334155">loading, error, empty</text>
+    <text x="535" y="544" fill="#334155">states</text>
+
+    <rect x="650" y="440" width="170" height="130" rx="10" fill="#dbeafe" stroke="#2563eb"/>
+    <text x="735" y="466" font-weight="700" fill="#1e3a8a">View model</text>
+    <text x="735" y="490" fill="#334155">use...ViewModel</text>
+    <text x="735" y="508" fill="#334155">stateless commands</text>
+    <text x="735" y="526" fill="#334155">and derivations</text>
+    <text x="735" y="544" fill="#334155">deps via context</text>
+
+    <rect x="850" y="440" width="150" height="130" rx="10" fill="#dbeafe" stroke="#2563eb"/>
+    <text x="925" y="466" font-weight="700" fill="#1e3a8a">Storage hooks</text>
+    <text x="925" y="490" fill="#334155">TanStack Query</text>
+    <text x="925" y="508" fill="#334155">shared UI state</text>
+    <text x="925" y="526" fill="#334155">host-synced state</text>
+
+    <rect x="1030" y="440" width="120" height="130" rx="10" fill="#dbeafe" stroke="#2563eb"/>
+    <text x="1090" y="466" font-weight="700" fill="#1e3a8a">Services</text>
+    <text x="1090" y="490" fill="#334155">interface + class</text>
+    <text x="1090" y="508" fill="#334155">retry, limits</text>
+    <text x="1090" y="526" fill="#334155">mappers</text>
+  </g>
+  <g stroke="#475569" stroke-width="2" marker-end="url(#arrow)">
+    <line x1="220" y1="505" x2="250" y2="505"/>
+    <line x1="420" y1="505" x2="450" y2="505"/>
+    <line x1="620" y1="505" x2="650" y2="505"/>
+    <line x1="820" y1="505" x2="850" y2="505"/>
+    <line x1="1000" y1="505" x2="1030" y2="505"/>
+  </g>
+
+  <!-- CDF -->
+  <g font-size="13" text-anchor="middle">
+    <rect x="850" y="640" width="300" height="80" rx="10" fill="#dcfce7" stroke="#16a34a"/>
+    <text x="1000" y="668" font-weight="700" fill="#14532d">Cognite Data Fusion</text>
+    <text x="1000" y="690" fill="#334155">cdf_cdm views: Asset, TimeSeries,</text>
+    <text x="1000" y="708" fill="#334155">Activity, File, plus datapoints</text>
+  </g>
+  <line x1="1090" y1="570" x2="1090" y2="640" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="1080" y="628" text-anchor="end" font-size="12" fill="#475569">HTTPS, bearer token</text>
+
+  <!-- Host sync loop -->
+  <path d="M925,570 L925,610 L135,610 L135,572" fill="none" stroke="#7c3aed" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+  <text x="520" y="602" text-anchor="middle" font-size="12" fill="#4c1d95">syncInternalState(JSON) on change; seed from initialState on reload, so URLs restore the view</text>
+
+  <!-- Principles -->
+  <g font-size="13" fill="#334155">
+    <text x="50" y="650" font-weight="700" fill="#0f172a">Rules that shape the code</text>
+    <text x="50" y="672">Dependencies injected through React context, never imported inline</text>
+    <text x="50" y="692">Business logic in view models; state in shared storage; tests written first</text>
+    <text x="50" y="712">No any, no as casts; Aura components and tokens only; token from host, never hard-coded</text>
+  </g>
+</svg>
